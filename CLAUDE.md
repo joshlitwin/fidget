@@ -18,6 +18,7 @@ A phone-first fidget spinner toy. Josh's project, built with Claude. Hosted on G
 - `js/skins/` — one file per skin, listed in `js/skins/index.js`.
 - `js/scenes/` — one file per scene (background), listed in `js/scenes/index.js`.
 - `js/effects/` — one file per effect, listed in `js/effects/index.js`.
+- `js/feats.js` — feats that unlock skins (localStorage `fidget.feats`). A locked skin has a `locked` hint string; the picker greys it out. In `#debug`, `fidget.feats.unlockAll()` unlocks everything.
 
 ## Adding a skin
 Make `js/skins/<id>.js` exporting an object, then add it to `js/skins/index.js`:
@@ -41,4 +42,4 @@ Make `js/effects/<id>.js` and add it to `js/effects/index.js`. Effects are toggl
 - `s.nudge(dOm)` pushes the main spinner; `s.pair` describes B when it's there
 
 ## Roadmap
-See `docs/ideas.md`. It's built in batches. Foundation, skins and scenes are done. Effects and unlocks are next.
+See `docs/ideas.md`. It's built in batches. All four batches are done. New ideas go in `docs/ideas.md` first.

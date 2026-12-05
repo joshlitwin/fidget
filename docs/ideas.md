@@ -20,12 +20,12 @@ Picked by Josh on 5 Dec 2026: build all of these, in batches.
 - **Koi pond:** the spinner floats, makes a whirlpool, and fish circle in its wake.
 - **Space station:** a ring station, and at speed tiny astronauts get pinned to the rim.
 
-## Batch 4: effects and unlocks
+## Batch 4: effects and unlocks (done)
 - **Wagon-wheel mode:** at certain speeds it appears to turn slowly backward.
 - **Spin art:** tap to drip paint while it spins, stop to reveal the print, save it as a skin.
 - **Sparks and wear:** sparks past redline, bearings wear and need oiling to spin smoothly again.
 - **Black hole:** past the max, the interface gets pulled into the hub and spat back out.
 - **Duet:** two spinners whose speeds make a chord or beat against each other.
 - **Gear train:** a second spinner meshed with the first, driven in the opposite direction.
-- **Feat unlocks:** skins earned by longest spin-down from one flick, holding exactly 1,000 rpm for 30 s, a backward spin, and so on.
+- **Feat unlocks:** four skins are earned (see `js/feats.js`): Molten for reaching 1,700 rpm, Newton's disc for a counterclockwise spin past 800 rpm, Zoetrope for holding 1,000 rpm (±60) for 20 s, Pocket watch for one flick that spins for 12 s. The 30 s targets in the original idea weren't reachable with the current friction.
 - **Gyroscope wobble:** tilt the phone and the spinner precesses. Needs motion permission on iOS, so ask on a tap.

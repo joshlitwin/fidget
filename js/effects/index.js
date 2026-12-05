@@ -5,5 +5,6 @@ import blackhole from './blackhole.js';
 import spinart from './spinart.js';
 import duet from './duet.js';
 import gear from './gear.js';
+import gyro from './gyro.js';
 
-export default [spinart, wagon, sparks, blackhole, duet, gear];
+export default [spinart, wagon, sparks, blackhole, duet, gear, gyro];

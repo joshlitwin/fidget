@@ -2,6 +2,7 @@ import SKINS from './skins/index.js';
 import SCENES from './scenes/index.js';
 import EFFECTS from './effects/index.js';
 import * as sound from './sound.js';
+import * as feats from './feats.js';
 import { TAU, clamp, PAIR_ANGLE } from './draw.js';
 
 const $ = s => document.querySelector(s);
@@ -25,6 +26,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 if (st.odo.day !== dayKey()) { st.odo.day = dayKey(); st.odo.today = 0; }
 st.fx = st.fx.filter(id => EFFECTS.some(e => e.id === id));
+feats.attach(SKINS);
 const skin = () => SKINS.find(s => s.id === st.skin && !s.locked) || SKINS[0];
 const scene = () => SCENES.find(s => s.id === st.scene) || SCENES[0];
 const active = () => EFFECTS.filter(e => st.fx.includes(e.id));
@@ -128,7 +130,7 @@ function openSheet(kind) {
   row.innerHTML = '';
   for (const it of list) {
     const b = document.createElement('button'); b.className = 'opt';
-    const on = kind === 'fx' ? st.fx.includes(it.id) : st[kind] === it.id;
+    const on = !it.locked && (kind === 'fx' ? st.fx.includes(it.id) : st[kind] === it.id);
     b.setAttribute('aria-pressed', String(on));
     const n = document.createElement('span'); n.textContent = it.name;
     b.append(thumb(kind, it), n);
@@ -197,6 +199,7 @@ function frame(ts) {
     pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk };
   sk.update?.(s);
   for (const e of fx) e.update?.(s);
+  feats.update({ rpm, om: A.om, dt, touching: drags.size > 0 });
 
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0;
   sc.draw(g, s);
@@ -215,5 +218,5 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 addEventListener('pagehide', save);
-if (location.hash === '#debug') window.fidget = { sp: A, A, B, st, K, EFFECTS }; // for testing: set fidget.sp.om from the console
+if (location.hash === '#debug') window.fidget = { sp: A, A, B, st, K, EFFECTS, feats }; // for testing: set fidget.sp.om from the console
 requestAnimationFrame(frame);
