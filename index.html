@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1b1e23">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Fidget Spinner</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<canvas id="c" aria-label="Fidget spinner. Swipe around it to spin."></canvas>
+
+<header class="bar">
+  <b>Spinner</b>
+  <button id="snd" aria-pressed="true" aria-label="Sound">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg>
+  </button>
+</header>
+
+<div id="rpm">0<small><span>rpm</span> · <span id="best">Best 0 rpm</span></small></div>
+
+<footer>
+  <p id="odo"></p>
+  <nav>
+    <button data-sheet="skin" aria-expanded="false" aria-controls="sheet">Skin</button>
+    <button data-sheet="scene" aria-expanded="false" aria-controls="sheet">Scene</button>
+  </nav>
+</footer>
+
+<section id="sheet" hidden aria-labelledby="sheetTitle">
+  <div class="hd"><h2 id="sheetTitle">Skins</h2><button id="close">Done</button></div>
+  <div id="opts" class="row"></div>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
