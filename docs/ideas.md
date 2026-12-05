@@ -21,6 +21,8 @@ Picked by Josh on 5 Dec 2026: build all of these, in batches.
 - **Space station:** a ring station, and at speed tiny astronauts get pinned to the rim.
 
 ## Batch 4: effects and unlocks (done)
+Josh's verdict (5 Dec 2026): Duet, Gear train and Sparks and wear are the fun ones. Spin art, Wagon-wheel, Black hole and Gyroscope wobble were dropped.
+
 - **Wagon-wheel mode:** at certain speeds it appears to turn slowly backward.
 - **Spin art:** tap to drip paint while it spins, stop to reveal the print, save it as a skin.
 - **Sparks and wear:** sparks past redline, bearings wear and need oiling to spin smoothly again.

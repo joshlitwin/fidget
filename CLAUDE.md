@@ -35,8 +35,8 @@ Make `js/scenes/<id>.js` exporting `{ id, name, preview(g, w, h), draw(g, s) }` 
 Make `js/effects/<id>.js` and add it to `js/effects/index.js`. Effects are toggles and can be combined. Every hook is optional:
 - `id`, `name`, `preview(g, w, h)`
 - `update(s)` each frame; `under(g, s)` draws after the scene, before the spinners; `over(g, s)` draws on top in screen coordinates (`s.shownA` is the angle the main spinner was drawn at)
-- `angle(s, a, i)` returns the angle to draw spinner `i` at (Wagon-wheel); `steady` turns off motion blur; `offset` ({x, y}, can be a getter) shakes the spinner; `friction` (number, can be a getter) multiplies spin-down; `tilt(g, s, main)` can transform the canvas before a spinner is drawn
-- `paint(g, s)` replaces the skin's drawing of the main spinner (Spin art's card), with optional `blur`
+- `angle(s, a, i)` returns the angle to draw spinner `i` at; `steady` turns off motion blur; `offset` ({x, y}, can be a getter) shakes the spinner; `friction` (number, can be a getter) multiplies spin-down; `tilt(g, s, main)` can transform the canvas before a spinner is drawn
+- `paint(g, s)` replaces the skin's drawing of the main spinner, with optional `blur`
 - `tap(point, s)` gets taps on the canvas (return true to stop other effects seeing it); `controls(s)` returns buttons `[{ label, run }]` shown above the odometer
 - `pair: 'duet' | 'gear'` puts a second spinner `B` on screen; only one pair effect at a time. `enable(s)` / `disable()` run when toggled (inside the tap, so permission prompts work)
 - `s.nudge(dOm)` pushes the main spinner; `s.pair` describes B when it's there

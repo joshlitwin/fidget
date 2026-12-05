@@ -1,7 +1,7 @@
 // Feats: some skins are earned. Each feat unlocks one skin; until then it shows in the picker
 // greyed out with what to do and your best so far. Progress is kept between visits.
 const KEY = 'fidget.feats';
-const STEADY_RPM = 1000, STEADY_BAND = 60, STEADY_SECS = 20;  // hold 1,000 rpm +/- 60 for 20 s
+const STEADY_RPM = 1000, STEADY_BAND = 120, STEADY_SECS = 10; // hold 1,000 rpm +/- 120 for 10 s (was +/-60 for 20 s: too hard)
 const SPINDOWN_SECS = 12;                                     // one flick that spins for 12 s
 const REDLINE_RPM = 1700;
 const BACKSPIN_RPM = 800;
@@ -32,12 +32,12 @@ function complete(id) {
   const el = document.getElementById('toast'); el.textContent = `Unlocked: ${sk ? sk.name : f.skin} skin`; el.classList.add('on'); toastT = 3.5;
 }
 
-let steadyT = 0, wasTouching = false, flick = -1, saveT = 0;
+let steadyT = 0, steadyGap = 0, wasTouching = false, flick = -1, saveT = 0;
 /** Called every frame with the main spinner's state. */
 export function update({ rpm, om, dt, touching }) {
   if (rpm >= REDLINE_RPM) complete('redline');
   if (om < 0 && rpm >= BACKSPIN_RPM) complete('backspin');
-  if (Math.abs(rpm - STEADY_RPM) <= STEADY_BAND) { steadyT += dt; if (steadyT > st.best.steady) st.best.steady = steadyT; if (steadyT >= STEADY_SECS) complete('steady'); } else steadyT = 0;
+  if (Math.abs(rpm - STEADY_RPM) <= STEADY_BAND) { steadyT += dt; steadyGap = 0; if (steadyT > st.best.steady) st.best.steady = steadyT; if (steadyT >= STEADY_SECS) complete('steady'); } else if ((steadyGap += dt) > 0.4) steadyT = 0; // brief slips while re-flicking don't reset it
   if (touching) flick = -1;
   else if (wasTouching && rpm > 300) flick = 0;
   if (flick >= 0) {
