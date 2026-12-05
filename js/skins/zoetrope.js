@@ -24,6 +24,7 @@ export default {
   id: 'zoetrope',
   name: 'Zoetrope',
   blur: '#e8dcc0',
+  symmetry: 12,
   get steady() { return lock > 0.5; },
   voice: { wave: 'square', base: 90, range: 200, noise: 0.3, nmul: 3, q: 2, vol: 0.03 },
   update(s) {

@@ -1,56 +1,87 @@
 import SKINS from './skins/index.js';
 import SCENES from './scenes/index.js';
+import EFFECTS from './effects/index.js';
 import * as sound from './sound.js';
 import { TAU, clamp } from './draw.js';
 
 const $ = s => document.querySelector(s);
 const cv = $('#c'), g = cv.getContext('2d');
-let W = 0, H = 0, DPR = 1, cx = 0, cy = 0, R = 0, T = 0, drag = null, saveT = 0, last = 0, shown = -1, odoT = 0;
-const sp = { a: 0, om: 0 };
-const GAIN = 2.2;   // finger speed -> spin speed
-const K = 28.65;    // rad/s -> displayed rpm (fidget apps run hot; this one shows 3x real)
-const TIP = 0.035;  // metres from centre to a lobe tip on a real spinner, for the odometer
+let W = 0, H = 0, DPR = 1, U = 0, T = 0, saveT = 0, last = 0, shown = -1, odoT = 0, ctlSig = null, lastS = null;
+const GAIN = 2.2;            // finger speed -> spin speed
+const K = 28.65;             // rad/s -> displayed rpm (fidget apps run hot; this one shows 3x real)
+const TIP = 0.035;           // metres from centre to a lobe tip on a real spinner, for the odometer
+const FRICTION = 0.22;       // spin-down, proportional part (per second)
+const FRICTION_FLOOR = 0.6;  // spin-down, constant part (rad/s per second)
+const TAP_MOVE = 10, TAP_MS = 300; // a touch that moves less than this, this quickly, is a tap
+
+// A is the main spinner. B only appears when an effect asks for a pair (Duet, Gear train).
+const A = { a: 0, om: 0, x: 0, y: 0, R: 0 }, B = { a: 0, om: 0, x: 0, y: 0, R: 0 };
 
 /* ---------- saved state ---------- */
 const KEY = 'fidget.v1';
-const st = Object.assign({ skin: 'classic', scene: 'mat', sound: true, best: 0, odo: { total: 0, today: 0, day: '' } }, load());
+const st = Object.assign({ skin: 'classic', scene: 'mat', fx: [], sound: true, best: 0, odo: { total: 0, today: 0, day: '' } }, load());
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } }
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 if (st.odo.day !== dayKey()) { st.odo.day = dayKey(); st.odo.today = 0; }
-const skin = () => SKINS.find(s => s.id === st.skin) || SKINS[0];
+st.fx = st.fx.filter(id => EFFECTS.some(e => e.id === id));
+const skin = () => SKINS.find(s => s.id === st.skin && !s.locked) || SKINS[0];
 const scene = () => SCENES.find(s => s.id === st.scene) || SCENES[0];
+const active = () => EFFECTS.filter(e => st.fx.includes(e.id));
+const pairFx = () => active().find(e => e.pair);
 
 /* ---------- layout ---------- */
 function fit() {
   DPR = Math.min(devicePixelRatio || 1, 2.5); W = innerWidth; H = innerHeight;
   cv.width = (W * DPR) | 0; cv.height = (H * DPR) | 0;
-  const U = Math.min(W, H * 0.62); cx = W / 2; cy = H * 0.5; R = U * 0.24;
+  U = Math.min(W, H * 0.62); layout();
+}
+function layout() {
+  const p = pairFx();
+  A.R = U * 0.24; A.x = W / 2; A.y = H * (p ? 0.4 : 0.5);
+  if (p) {
+    B.R = A.R * 0.6;
+    const d = (A.R + B.R) * 1.5 + (p.pair === 'gear' ? 0 : A.R * 0.15), ang = 1.15;
+    B.x = A.x + d * Math.cos(ang); B.y = A.y + d * Math.sin(ang);
+  }
 }
 addEventListener('resize', fit); fit();
 
-/* ---------- input: swipe around the centre to spin ---------- */
+/* ---------- input: swipe around a spinner to spin it (several fingers at once is fine) ---------- */
+const drags = new Map();
+function push(spn, t, dt) {
+  const p = pairFx();
+  if (p?.pair === 'gear' && spn === B) { spn = A; t = -t * B.R / A.R; }
+  if (Math.sign(t) === Math.sign(spn.om) || Math.abs(spn.om) < 0.5) { if (Math.abs(t) > Math.abs(spn.om)) spn.om += (t - spn.om) * Math.min(1, dt * 12); }
+  else spn.om += (t - spn.om) * Math.min(1, dt * 5);
+}
 cv.addEventListener('pointerdown', e => {
   sound.unlock();
-  drag = { id: e.pointerId, la: Math.atan2(e.clientY - cy, e.clientX - cx), lt: e.timeStamp, fw: 0 };
+  const x = e.clientX, y = e.clientY;
+  const spn = pairFx() && Math.hypot(x - B.x, y - B.y) / B.R < Math.hypot(x - A.x, y - A.y) / A.R ? B : A;
+  drags.set(e.pointerId, { spn, la: Math.atan2(y - spn.y, x - spn.x), lt: e.timeStamp, fw: 0, x0: x, y0: y, t0: e.timeStamp, moved: 0 });
   cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove', e => {
-  if (!drag || e.pointerId !== drag.id) return;
-  const dx = e.clientX - cx, dy = e.clientY - cy, a = Math.atan2(dy, dx);
-  let da = a - drag.la; if (da > Math.PI) da -= TAU; if (da < -Math.PI) da += TAU;
-  const dt = Math.max(0.004, (e.timeStamp - drag.lt) / 1000); drag.la = a; drag.lt = e.timeStamp;
-  if (Math.hypot(dx, dy) < R * 0.25) return;
-  drag.fw = drag.fw * 0.4 + clamp(da / dt, -90, 90) * 0.6;
-  const t = drag.fw * GAIN;
-  if (Math.sign(t) === Math.sign(sp.om) || Math.abs(sp.om) < 0.5) { if (Math.abs(t) > Math.abs(sp.om)) sp.om += (t - sp.om) * Math.min(1, dt * 12); }
-  else sp.om += (t - sp.om) * Math.min(1, dt * 5);
+  const d = drags.get(e.pointerId); if (!d) return;
+  const spn = d.spn, dx = e.clientX - spn.x, dy = e.clientY - spn.y, a = Math.atan2(dy, dx);
+  d.moved = Math.max(d.moved, Math.hypot(e.clientX - d.x0, e.clientY - d.y0));
+  let da = a - d.la; if (da > Math.PI) da -= TAU; if (da < -Math.PI) da += TAU;
+  const dt = Math.max(0.004, (e.timeStamp - d.lt) / 1000); d.la = a; d.lt = e.timeStamp;
+  if (Math.hypot(dx, dy) < spn.R * 0.25) return;
+  d.fw = d.fw * 0.4 + clamp(da / dt, -90, 90) * 0.6;
+  push(spn, d.fw * GAIN, dt);
 });
-const up = e => { if (drag && e.pointerId === drag.id) drag = null; };
+function up(e) {
+  const d = drags.get(e.pointerId); if (!d) return;
+  drags.delete(e.pointerId);
+  if (e.type === 'pointerup' && d.moved < TAP_MOVE && e.timeStamp - d.t0 < TAP_MS && lastS)
+    for (const fx of active()) if (fx.tap?.({ x: e.clientX, y: e.clientY }, lastS)) break;
+}
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 
-/** Lets a scene push the spinner (the desk cat swats it). */
-const nudge = d => { sp.om += d; };
+/** Lets a scene or effect push the main spinner (the desk cat swats it). */
+const nudge = d => { A.om += d; };
 
 /* ---------- readouts ---------- */
 const fmtM = m => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`);
@@ -66,27 +97,56 @@ function readouts(rpm, dt) {
   if (r !== shown) { shown = r; $('#rpm').firstChild.nodeValue = r.toLocaleString(); }
   if (rpm > st.best) st.best = rpm;
   odoT += dt;
-  if (odoT > 0.25) { odoT = 0; $('#best').textContent = `Best ${(Math.round(st.best / 10) * 10).toLocaleString()} rpm`; $('#odo').textContent = odoText(); }
+  if (odoT > 0.25) {
+    odoT = 0; $('#best').textContent = `Best ${(Math.round(st.best / 10) * 10).toLocaleString()} rpm`; $('#odo').textContent = odoText();
+    controls();
+  }
+}
+/** Buttons an active effect wants right now (Oil the bearings, Save print...). */
+function controls() {
+  const list = active().flatMap(fx => fx.controls?.(lastS) || []), sig = list.map(c => c.label).join('|');
+  if (sig === ctlSig) return; ctlSig = sig;
+  const bar = $('#fxbar'); bar.innerHTML = '';
+  for (const c of list) { const b = document.createElement('button'); b.textContent = c.label; b.addEventListener('click', () => { sound.unlock(); c.run(); ctlSig = null; controls(); }); bar.append(b); }
 }
 
 /* ---------- picker sheet ---------- */
 const sheet = $('#sheet');
+const TITLES = { skin: 'Skins', scene: 'Scenes', fx: 'Effects' };
+function thumb(kind, it) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  if (kind === 'skin') { x.fillStyle = '#20242a'; x.fillRect(0, 0, 128, 128); x.translate(64, 64); it.draw(x, { R: 30, a: -0.4, om: 0, rpm: 0, dt: 0, t: 0, preview: true }); }
+  else it.preview(x, 128, 128);
+  return c;
+}
 function openSheet(kind) {
-  const list = kind === 'skin' ? SKINS : SCENES, row = $('#opts');
-  $('#sheetTitle').textContent = kind === 'skin' ? 'Skins' : 'Scenes';
+  const list = kind === 'skin' ? SKINS : kind === 'scene' ? SCENES : EFFECTS, row = $('#opts');
+  $('#sheetTitle').textContent = TITLES[kind];
   row.innerHTML = '';
   for (const it of list) {
-    const b = document.createElement('button'); b.className = 'opt'; b.setAttribute('aria-pressed', String(st[kind] === it.id));
-    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-    if (kind === 'skin') { x.fillStyle = '#20242a'; x.fillRect(0, 0, 128, 128); x.translate(64, 64); it.draw(x, { R: 30, a: -0.4, om: 0, rpm: 0, dt: 0, t: 0, preview: true }); }
-    else it.preview(x, 128, 128);
+    const b = document.createElement('button'); b.className = 'opt';
+    const on = kind === 'fx' ? st.fx.includes(it.id) : st[kind] === it.id;
+    b.setAttribute('aria-pressed', String(on));
     const n = document.createElement('span'); n.textContent = it.name;
-    b.append(c, n);
-    b.addEventListener('click', () => { st[kind] = it.id; save(); openSheet(kind); });
+    b.append(thumb(kind, it), n);
+    if (it.locked) {
+      b.classList.add('locked'); b.setAttribute('aria-disabled', 'true');
+      const h = document.createElement('small'); h.textContent = it.locked; b.append(h);
+    } else b.addEventListener('click', () => { pick(kind, it); openSheet(kind); });
     row.append(b);
   }
   sheet.dataset.kind = kind; sheet.hidden = false;
   document.querySelectorAll('[data-sheet]').forEach(t => t.setAttribute('aria-expanded', String(t.dataset.sheet === kind)));
+}
+function pick(kind, it) {
+  if (kind !== 'fx') { st[kind] = it.id; save(); return; }
+  if (st.fx.includes(it.id)) { st.fx = st.fx.filter(id => id !== it.id); it.disable?.(); }
+  else {
+    if (it.pair) for (const o of EFFECTS) if (o.pair && st.fx.includes(o.id)) { st.fx = st.fx.filter(id => id !== o.id); o.disable?.(); }
+    st.fx.push(it.id); it.enable?.(lastS);
+    if (it.pair) { B.a = 0; B.om = 0; }
+  }
+  layout(); save(); ctlSig = null; controls();
 }
 function closeSheet() { sheet.hidden = true; document.querySelectorAll('[data-sheet]').forEach(t => t.setAttribute('aria-expanded', 'false')); }
 document.querySelectorAll('[data-sheet]').forEach(t => t.addEventListener('click', () => {
@@ -100,30 +160,57 @@ sndBtn.addEventListener('click', () => { sound.unlock(); st.sound = !st.sound; p
 paintSnd();
 
 /* ---------- loop ---------- */
+function spinDown(spn, dt, f) {
+  const dec = (Math.abs(spn.om) * FRICTION + FRICTION_FLOOR) * f * dt;
+  spn.om = Math.sign(spn.om) * Math.max(0, Math.abs(spn.om) - dec); spn.a += spn.om * dt;
+}
+/** Draws one spinner with motion blur. Returns the state it was drawn with (angle after effects). */
+function drawSpinner(spn, s, sk, fx, main) {
+  let ang = spn.a; for (const e of fx) if (e.angle) ang = e.angle(s, ang, main ? 0 : 1);
+  const ox = fx.reduce((v, e) => v + (e.offset?.x || 0), 0), oy = fx.reduce((v, e) => v + (e.offset?.y || 0), 0);
+  const painter = main ? fx.find(e => e.paint) : null;
+  const paint = painter ? (c, q) => painter.paint(c, q) : (c, q) => sk.draw(c, q);
+  const ss = { ...s, a: ang };
+  g.save(); g.translate(spn.x + ox, spn.y + oy);
+  for (const e of fx) e.tilt?.(g, ss, main);
+  const spd = Math.abs(spn.om), blurOK = !(sk.steady || painter?.steady || fx.some(e => e.steady));
+  if (blurOK && spd > 14) { g.globalAlpha = Math.min(0.3, (spd - 14) / 90); g.fillStyle = (painter?.blur) || sk.blur || '#59606a'; g.beginPath(); g.arc(0, 0, spn.R * 1.44, 0, TAU); g.fill(); }
+  if (blurOK && spd > 6) for (let k = 2; k > 0; k--) { g.globalAlpha = 0.16; paint(g, { ...ss, a: ang - k * Math.sign(spn.om) * Math.min(0.5, spd * 0.012), ghost: true }); }
+  g.globalAlpha = 1; paint(g, ss);
+  if (main && !painter) sk.fx?.(g, ss);
+  g.restore(); g.globalAlpha = 1;
+  return ss;
+}
 function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; T += dt;
-  const dec = (Math.abs(sp.om) * 0.22 + 0.6) * dt;
-  sp.om = Math.sign(sp.om) * Math.max(0, Math.abs(sp.om) - dec); sp.a += sp.om * dt;
-  const rpm = Math.abs(sp.om) * K, s = { R, a: sp.a, om: sp.om, rpm, dt, t: T, W, H, cx, cy, nudge };
-  const sk = skin(), sc = scene();
+  const fx = active(), p = pairFx(), sk = skin(), sc = scene();
+  const f = fx.reduce((v, e) => v * (e.friction || 1), 1);
+  spinDown(A, dt, f);
+  if (p?.pair === 'gear') { B.om = -A.om * A.R / B.R; B.a = -A.a * A.R / B.R + Math.PI / 3; }
+  else if (p) spinDown(B, dt, f);
+
+  const rpm = Math.abs(A.om) * K;
+  const s = { R: A.R, a: A.a, om: A.om, rpm, dt, t: T, W, H, cx: A.x, cy: A.y, nudge, sym: sk.symmetry || 3,
+    pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk };
   sk.update?.(s);
+  for (const e of fx) e.update?.(s);
 
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0;
   sc.draw(g, s);
-  g.save(); g.translate(cx, cy);
-  const spd = Math.abs(sp.om), blurOK = !sk.steady;
-  if (blurOK && spd > 14) { g.globalAlpha = Math.min(0.3, (spd - 14) / 90); g.fillStyle = sk.blur || '#59606a'; g.beginPath(); g.arc(0, 0, R * 1.44, 0, TAU); g.fill(); }
-  if (blurOK && spd > 6) for (let k = 2; k > 0; k--) { g.globalAlpha = 0.16; sk.draw(g, { ...s, a: sp.a - k * Math.sign(sp.om) * Math.min(0.5, spd * 0.012), ghost: true }); }
-  g.globalAlpha = 1; sk.draw(g, s); sk.fx?.(g, s);
-  g.restore();
-  g.globalAlpha = 1; sc.fx?.(g, s);
+  for (const e of fx) e.under?.(g, s);
+  if (p) drawSpinner(B, { ...s, R: B.R, a: B.a, om: B.om, rpm: s.pair.rpm, cx: B.x, cy: B.y }, sk, fx, false);
+  s.shownA = drawSpinner(A, s, sk, fx, true).a;
+  sc.fx?.(g, s);
+  for (const e of fx) { e.over?.(g, s); g.globalAlpha = 1; }
+  lastS = s;
 
-  const d = spd * dt * TIP; st.odo.total += d; st.odo.today += d;
+  const d = Math.abs(A.om) * dt * TIP; st.odo.total += d; st.odo.today += d;
   readouts(rpm, dt);
-  sound.update(rpm, sp.om, sk.voice, st.sound);
+  sound.update(rpm, A.om, sk.voice, st.sound, 0);
+  sound.update(p ? s.pair.rpm : 0, B.om, sk.voice, st.sound, 1);
   saveT += dt; if (saveT > 2) { saveT = 0; save(); }
   requestAnimationFrame(frame);
 }
 addEventListener('pagehide', save);
-if (location.hash === '#debug') window.fidget = { sp, st, K }; // for testing: set fidget.sp.om from the console
+if (location.hash === '#debug') window.fidget = { sp: A, A, B, st, K, EFFECTS }; // for testing: set fidget.sp.om from the console
 requestAnimationFrame(frame);

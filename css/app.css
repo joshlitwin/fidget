@@ -24,7 +24,7 @@ footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 16px calc(14p
 #odo { margin: 0 auto 10px; width: fit-content; max-width: 100%; padding: 3px 12px; border-radius: 99px; background: rgba(20,22,26,.6); text-align: center; font-size: 13px; color: #c3c8cf; min-height: 1.4em; }
 #odo:empty { visibility: hidden; }
 nav { display: flex; gap: 10px; justify-content: center; }
-nav button { pointer-events: auto; min-height: 44px; min-width: 112px; padding: 0 18px; border-radius: 99px; border: 1px solid var(--line);
+nav button { pointer-events: auto; min-height: 44px; min-width: 0; flex: 1 1 0; max-width: 132px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--line);
   background: rgba(27,30,35,.82); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: 15px; font-weight: 500; }
 nav button[aria-expanded="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
@@ -41,5 +41,11 @@ nav button[aria-expanded="true"] { background: var(--ink); color: var(--bg); bor
   display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; line-height: 1.2; text-align: center; }
 .opt canvas { width: 64px; height: 64px; border-radius: 12px; }
 .opt[aria-pressed="true"] { border-color: var(--ink); }
+.opt.locked { cursor: default; color: var(--dim); }
+.opt.locked canvas { filter: grayscale(1) brightness(.35); }
+.opt small { font-size: 11px; line-height: 1.25; color: #c9a24e; }
+#fxbar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
+#fxbar:empty { display: none; }
+#fxbar button { pointer-events: auto; min-height: 44px; padding: 0 16px; border-radius: 99px; border: 0; background: #f1d48a; color: #2b2218; font-weight: 600; font-size: 15px; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
