@@ -108,9 +108,9 @@ function frame(ts) {
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0;
   sc.draw(g, s);
   g.save(); g.translate(cx, cy);
-  const spd = Math.abs(sp.om);
-  if (spd > 14) { g.globalAlpha = Math.min(0.3, (spd - 14) / 90); g.fillStyle = sk.blur || '#59606a'; g.beginPath(); g.arc(0, 0, R * 1.44, 0, TAU); g.fill(); }
-  if (spd > 6) for (let k = 2; k > 0; k--) { g.globalAlpha = 0.16; sk.draw(g, { ...s, a: sp.a - k * Math.sign(sp.om) * Math.min(0.5, spd * 0.012), ghost: true }); }
+  const spd = Math.abs(sp.om), blurOK = !sk.steady;
+  if (blurOK && spd > 14) { g.globalAlpha = Math.min(0.3, (spd - 14) / 90); g.fillStyle = sk.blur || '#59606a'; g.beginPath(); g.arc(0, 0, R * 1.44, 0, TAU); g.fill(); }
+  if (blurOK && spd > 6) for (let k = 2; k > 0; k--) { g.globalAlpha = 0.16; sk.draw(g, { ...s, a: sp.a - k * Math.sign(sp.om) * Math.min(0.5, spd * 0.012), ghost: true }); }
   g.globalAlpha = 1; sk.draw(g, s); sk.fx?.(g, s);
   g.restore();
 
@@ -121,4 +121,5 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 addEventListener('pagehide', save);
+if (location.hash === '#debug') window.fidget = { sp, st, K }; // for testing: set fidget.sp.om from the console
 requestAnimationFrame(frame);

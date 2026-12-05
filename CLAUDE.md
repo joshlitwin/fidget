@@ -7,7 +7,7 @@ A phone-first fidget spinner toy. Josh's project, built with Claude. Hosted on G
 - Phone first, portrait. 44px touch targets, safe-area insets. Check at 390×760.
 - Feel decisions (spin physics, thresholds, sound) are Josh's to judge in play. Expose a tunable constant rather than arguing in prose.
 - Commits use Josh's GitHub noreply email: `312256629+joshlitwin@users.noreply.github.com`.
-- Test by serving locally (`python3 -m http.server`) and driving it in headless Chrome. Modules don't load from `file://`.
+- Test by serving locally (`python3 -m http.server`) and driving it in headless Chrome. Modules don't load from `file://`. Open with `#debug` to get `window.fidget = { sp, st, K }`, so you can set `fidget.sp.om` (rad/s; rpm = om × K) and `fidget.st.skin` directly.
 
 ## Layout
 - `index.html` — page shell: canvas, top bar (sound toggle), rpm readout, odometer, Skin and Scene buttons, picker sheet.
@@ -22,10 +22,12 @@ A phone-first fidget spinner toy. Josh's project, built with Claude. Hosted on G
 Make `js/skins/<id>.js` exporting an object, then add it to `js/skins/index.js`:
 - `id`, `name`
 - `draw(g, s)` — the context is already translated to the spinner's centre. `s` holds `R` (centre-to-lobe distance), `a` (angle), `om` (rad/s), `rpm`, `dt`, `t`, plus `ghost: true` for motion-blur copies (skip detail) and `preview: true` for the picker thumbnail (draw a representative still).
-- optional `update(s)` once per frame (for state like heat), `fx(g, s)` drawn after the body in the same frame, `blur` (colour of the speed disc, can be a getter), `voice` (see `sound.js`).
+- optional `update(s)` once per frame (for state like heat), `fx(g, s)` drawn after the body in the same frame (centre-translated, not rotated), `blur` (colour of the speed disc, can be a getter), `steady` (truthy turns off motion blur, as Zoetrope does when its strobe locks), `voice` (see `sound.js`).
+- one-off event sounds: `import { ping } from '../sound.js'`. It respects the sound toggle.
+- a skin that keeps its own history (like Kintsugi's seams) uses its own localStorage key, `fidget.<id>`.
 
 ## Adding a scene
 Make `js/scenes/<id>.js` exporting `{ id, name, preview(g, w, h), draw(g, s) }` and add it to `js/scenes/index.js`. `draw` paints the full screen. `s` also has `W`, `H`, `cx`, `cy`.
 
 ## Roadmap
-See `docs/ideas.md`. It's built in batches, and the foundation batch is done.
+See `docs/ideas.md`. It's built in batches. Foundation and skins are done.

@@ -8,7 +8,7 @@ Picked by Josh on 5 Dec 2026: build all of these, in batches.
 - Odometer: how far the lobe tips have travelled, today and all time, in everyday units.
 - First skins: Classic, Newton's disc, Molten. First scenes: Desk mat, Long exposure.
 
-## Batch 2: skins
+## Batch 2: skins (done)
 - **Kintsugi:** ceramic that shatters past redline and repairs itself with gold seams. The seams stay as a record.
 - **Zoetrope:** the face is a strip of animation frames. At the right rpm a strobe locks and it animates. Each disc has its own sweet speed.
 - **Frost:** ice creeps over it at rest, and spinning cracks the ice off and flings the shards.

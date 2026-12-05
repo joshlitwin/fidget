@@ -1,5 +1,6 @@
 // A continuous whirr whose pitch follows rpm. Each skin passes its own voice:
 // { wave, wave2, base, range, harm, noise, nmul, q, vol }
+let enabled = true;
 let ac = null, o1, o2, og, lfo, lfoG, src, bp, ng, master, cur = null;
 
 export function unlock() {
@@ -25,6 +26,7 @@ function build() {
 
 /** rpm: displayed rpm; om: angular speed in rad/s (drives the lobe-pass flutter). */
 export function update(rpm, om, v, on) {
+  enabled = on;
   if (!ac) return;
   const t = ac.currentTime, k = Math.min(1, rpm / 2500);
   if (cur !== v) {
@@ -38,4 +40,14 @@ export function update(rpm, om, v, on) {
   lfo.frequency.setTargetAtTime(Math.min(60, (Math.abs(om) * 3) / (Math.PI * 2)), t, 0.06);
   const vol = on ? Math.pow(Math.min(1, rpm / 700), 0.8) * v.vol : 0;
   master.gain.setTargetAtTime(vol, t, 0.08);
+}
+
+/** A one-off sound for skin events (a crack, a tick, a tinkle). Respects the sound toggle. */
+export function ping(f, dur = 0.2, type = 'sine', vol = 0.08, slide = 0) {
+  if (!ac || !enabled) return;
+  const t = ac.currentTime, o = ac.createOscillator(), n = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + dur);
+  n.gain.setValueAtTime(vol, t); n.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(n).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
 }
