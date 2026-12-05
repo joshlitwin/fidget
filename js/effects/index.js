@@ -2,5 +2,6 @@
 import wagon from './wagon.js';
 import sparks from './sparks.js';
 import blackhole from './blackhole.js';
+import spinart from './spinart.js';
 
-export default [wagon, sparks, blackhole];
+export default [spinart, wagon, sparks, blackhole];

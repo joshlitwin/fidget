@@ -46,6 +46,7 @@ nav button[aria-expanded="true"] { background: var(--ink); color: var(--bg); bor
 .opt small { font-size: 11px; line-height: 1.25; color: #c9a24e; }
 #fxbar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
 #fxbar:empty { display: none; }
+#fxbar .note { padding: 4px 12px; border-radius: 99px; background: rgba(20,22,26,.6); font-size: 13px; color: #e8eaee; }
 #fxbar button { pointer-events: auto; min-height: 44px; padding: 0 16px; border-radius: 99px; border: 0; background: #f1d48a; color: #2b2218; font-weight: 600; font-size: 15px; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

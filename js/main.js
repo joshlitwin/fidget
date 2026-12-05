@@ -107,7 +107,10 @@ function controls() {
   const list = active().flatMap(fx => fx.controls?.(lastS) || []), sig = list.map(c => c.label).join('|');
   if (sig === ctlSig) return; ctlSig = sig;
   const bar = $('#fxbar'); bar.innerHTML = '';
-  for (const c of list) { const b = document.createElement('button'); b.textContent = c.label; b.addEventListener('click', () => { sound.unlock(); c.run(); ctlSig = null; controls(); }); bar.append(b); }
+  for (const c of list) {
+    if (c.note) { const n = document.createElement('span'); n.className = 'note'; n.textContent = c.label; bar.append(n); continue; }
+    const b = document.createElement('button'); b.textContent = c.label; b.addEventListener('click', () => { sound.unlock(); c.run(); ctlSig = null; controls(); }); bar.append(b);
+  }
 }
 
 /* ---------- picker sheet ---------- */
