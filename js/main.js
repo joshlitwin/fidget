@@ -2,7 +2,7 @@ import SKINS from './skins/index.js';
 import SCENES from './scenes/index.js';
 import EFFECTS from './effects/index.js';
 import * as sound from './sound.js';
-import { TAU, clamp } from './draw.js';
+import { TAU, clamp, PAIR_ANGLE } from './draw.js';
 
 const $ = s => document.querySelector(s);
 const cv = $('#c'), g = cv.getContext('2d');
@@ -41,8 +41,8 @@ function layout() {
   A.R = U * 0.24; A.x = W / 2; A.y = H * (p ? 0.4 : 0.5);
   if (p) {
     B.R = A.R * 0.6;
-    const d = (A.R + B.R) * 1.5 + (p.pair === 'gear' ? 0 : A.R * 0.15), ang = 1.15;
-    B.x = A.x + d * Math.cos(ang); B.y = A.y + d * Math.sin(ang);
+    const d = (A.R + B.R) * 1.5 + (p.pair === 'gear' ? 0 : A.R * 0.15);
+    B.x = A.x + d * Math.cos(PAIR_ANGLE); B.y = A.y + d * Math.sin(PAIR_ANGLE);
   }
 }
 addEventListener('resize', fit); fit();
@@ -189,7 +189,7 @@ function frame(ts) {
   const fx = active(), p = pairFx(), sk = skin(), sc = scene();
   const f = fx.reduce((v, e) => v * (e.friction || 1), 1);
   spinDown(A, dt, f);
-  if (p?.pair === 'gear') { B.om = -A.om * A.R / B.R; B.a = -A.a * A.R / B.R + Math.PI / 3; }
+  if (p?.pair === 'gear') { B.om = -A.om * A.R / B.R; B.a = -A.a * A.R / B.R + (p.phase || 0); }
   else if (p) spinDown(B, dt, f);
 
   const rpm = Math.abs(A.om) * K;

@@ -1,6 +1,7 @@
 // Shared drawing helpers. Every skin draws with the context already translated to the spinner's centre.
 export const TAU = Math.PI * 2;
-export const LR = 0.44; // lobe radius as a fraction of R (centre-to-lobe distance)
+export const LR = 0.44;
+export const PAIR_ANGLE = 1.15; // direction from the main spinner to the second one (Duet, Gear train) // lobe radius as a fraction of R (centre-to-lobe distance)
 export const rnd = (a, b) => a + Math.random() * (b - a);
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const circ = (g, x, y, r) => { g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); g.fill(); };
