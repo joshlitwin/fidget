@@ -3,6 +3,7 @@ import SCENES from './scenes/index.js';
 import EFFECTS from './effects/index.js';
 import * as sound from './sound.js';
 import * as progress from './progress.js';
+import { comboFor } from './combos.js';
 import { TAU, clamp, PAIR_ANGLE, bodyPath } from './draw.js';
 
 const $ = s => document.querySelector(s);
@@ -225,14 +226,15 @@ function drawSpinner(spn, s, sk, fx, main, sc) {
 function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; T += dt;
   const fx = active(), p = pairFx(), sk = skin(), sc = scene();
-  const f = fx.reduce((v, e) => v * (e.friction || 1), 1);
+  const f = fx.reduce((v, e) => v * (e.friction || 1), 1) * (sc.friction ?? 1); // a scene can change friction too (ice)
   spinDown(A, dt, f);
   if (p?.pair === 'gear') { B.om = -A.om * A.R / B.R; B.a = -A.a * A.R / B.R + (p.phase || 0); }
   else if (p) spinDown(B, dt, f);
 
   const rpm = Math.abs(A.om) * K;
   const s = { R: A.R, a: A.a, om: A.om, rpm, dt, t: T, W, H, cx: A.x, cy: A.y, dpr: Math.min(2, DPR), nudge, sym: sk.symmetry || 3,
-    pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk, has: el => progress.has(sc.id, el) };
+    pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk, has: el => progress.has(sc.id, el),
+    combo: comboFor(sk.id, sc.id), found: progress.found };
   sk.update?.(s);
   for (const e of fx) e.update?.(s);
   progress.update({ rpm, om: A.om, K, dt, touching: drags.size > 0, scene: sc.id });

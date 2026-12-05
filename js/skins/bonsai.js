@@ -26,6 +26,7 @@ export default {
   id: 'bonsai',
   name: 'Bonsai',
   blur: '#4a6b45',
+  get leaves() { return falling; }, // falling leaves, relative to the centre (the desk cat chases them)
   voice: { wave: 'triangle', base: 110, range: 240, noise: 0.6, nmul: 2.5, q: 1.5, vol: 0.05 },
   update(s) {
     if (s.rpm > DROP_RPM) {

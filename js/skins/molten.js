@@ -9,6 +9,7 @@ export default {
   id: 'molten',
   name: 'Molten',
   get blur() { return ramp(HEAT, heat); },
+  get heat() { return heat; }, // 0 cold to 1 white-hot (the Pocket sun combo reads it)
   voice: { wave: 'sawtooth', base: 42, range: 130, noise: 0.85, nmul: 9, q: 0.7, vol: 0.05 },
   update(s) {
     const target = clamp(s.rpm / 1800, 0, 1);

@@ -7,6 +7,8 @@ const PIN_RPM = 600;      // spin faster than this and they get pinned
 const RELEASE_RPM = 420;  // slower than this and they float free
 const ORBIT = 7;          // px/s the planet's surface slides past below
 const CLOUDS = 11;        // px/s the clouds slide past
+const SUN_HEAT = 0.55;    // Pocket sun combo: Molten heat where it starts to shine like a star
+let sunK = 0;             // how much of a star the spinner is right now (0 to 1)
 let stars = null, crew = null, planetTex = null;
 const SUN = { x: -0.08, y: -0.04 }; // off the top-left corner, as fractions of the screen
 
@@ -14,7 +16,7 @@ function init(W, H) {
   stars = Array.from({ length: 45 }, () => ({ x: rnd(0, W), y: rnd(0, H), r: rnd(0.6, 1.5), tw: rnd(0, TAU) }));
   crew = Array.from({ length: 5 }, (_, i) => ({ mode: 'float', x: W / 2 + Math.cos(i * 1.3) * rnd(110, 170), y: H / 2 + Math.sin(i * 1.3) * rnd(110, 170), vx: rnd(-10, 10), vy: rnd(-10, 10), rot: rnd(0, TAU), vr: rnd(-0.6, 0.6), lobe: i % 3, off: (i - 2) * 0.45, p: 0, puff: [] }));
 }
-const planetAt = (W, H) => ({ x: W * 0.25, y: H * 1.32, r: H * 0.6 });
+export const planetAt = (W, H) => ({ x: W * 0.25, y: H * 1.32, r: H * 0.6 });
 
 /* ---------- cached: deep space, and the planet's surface strips ---------- */
 function deepSpace(g, W, H) {
@@ -71,9 +73,9 @@ function planet(g, W, H, t) {
   g.restore();
   g.strokeStyle = 'rgba(190,225,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.arc(P.x, P.y, P.r, -Math.PI * 0.62, -Math.PI * 0.18); g.stroke(); // sunlit limb
 }
-function sun(g, W, H) {
+function sun(g, W, H, k = 1) {
   const sx = W * SUN.x, sy = H * SUN.y;
-  g.save(); g.globalCompositeOperation = 'lighter';
+  g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = k;
   glow(g, sx, sy, Math.max(W, H) * 0.6, '255,240,210', 0.3); glow(g, sx, sy, Math.min(W, H) * 0.28, '255,250,235', 0.75);
   for (const [f, r, c, a] of [[0.35, 14, '160,200,255', 0.1], [0.55, 26, '200,160,255', 0.06], [0.8, 9, '255,220,160', 0.12], [1.1, 40, '140,200,255', 0.04]]) glow(g, sx + (W * 0.5 - sx) * f, sy + (H * 0.5 - sy) * f, r, c, a); // lens flare toward the middle
   g.restore();
@@ -106,11 +108,25 @@ function moon(g, W, H) {
 function sky(g, W, H, t, dpr, has = () => true) {
   g.drawImage(layer('space.deep', W, H, dpr, deepSpace), 0, 0, W, H);
   for (const s of stars) { g.fillStyle = `rgba(255,255,255,${0.35 + 0.65 * Math.max(0, Math.sin(t * 1.5 + s.tw))})`; circ(g, s.x, s.y, s.r); }
-  sun(g, W, H);
+  sun(g, W, H, 1 - sunK * 0.85);
   if (has('moon')) moon(g, W, H);
   if (has('planet')) planet(g, W, H, t);
 }
-function astronaut(g, x, y, rot, z, wave, puff) {
+/** Pocket sun: the white-hot spinner as a small star, with a corona, and its light on the planet. */
+function star(g, s, k) {
+  const { cx, cy, R, W, H } = s, P = planetAt(W, H);
+  g.save(); g.globalCompositeOperation = 'lighter';
+  g.save(); g.beginPath(); g.arc(P.x, P.y, P.r, 0, TAU); g.clip(); glow(g, cx, cy, H * 0.85, '255,190,110', 0.35 * k); g.restore();
+  glow(g, cx, cy, R * 5, '255,150,60', 0.4 * k); glow(g, cx, cy, R * 2.3, '255,225,160', 0.55 * k);
+  g.translate(cx, cy); g.rotate(s.t * 0.15);
+  for (let i = 0; i < 14; i++) {
+    const a = i * TAU / 14, L = R * (2.4 + 0.8 * Math.sin(s.t * 1.7 + i * 2.3)), w = 0.05;
+    const gr = g.createLinearGradient(0, 0, Math.cos(a) * L, Math.sin(a) * L); gr.addColorStop(0, `rgba(255,220,150,${0.22 * k})`); gr.addColorStop(1, 'rgba(255,160,80,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(Math.cos(a - w) * R * 1.2, Math.sin(a - w) * R * 1.2); g.lineTo(Math.cos(a) * L, Math.sin(a) * L); g.lineTo(Math.cos(a + w) * R * 1.2, Math.sin(a + w) * R * 1.2); g.fill();
+  }
+  g.restore();
+}
+function astronaut(g, x, y, rot, z, wave, puff, shade = 0) {
   g.save(); g.translate(x, y); g.rotate(rot);
   if (puff) { g.fillStyle = `rgba(230,235,245,${puff * 0.5})`; circ(g, 0, z * (1.4 + (1 - puff) * 0.8), z * (0.2 + (1 - puff) * 0.4)); } // a puff from the jet pack
   g.strokeStyle = '#d8dce4'; g.lineWidth = z * 0.38; g.lineCap = 'round';
@@ -123,7 +139,11 @@ function astronaut(g, x, y, rot, z, wave, puff) {
   g.fillStyle = suit; circ(g, 0, -z * 0.6, z * 0.48);
   const vis = g.createLinearGradient(-z * 0.3, -z * 0.85, z * 0.3, -z * 0.35); vis.addColorStop(0, '#f8d77a'); vis.addColorStop(0.5, '#b07a22'); vis.addColorStop(1, '#3a2a12'); // gold visor
   g.fillStyle = vis; g.beginPath(); g.ellipse(0, -z * 0.6, z * 0.34, z * 0.26, 0, 0, TAU); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.7)'; circ(g, -z * 0.14, -z * 0.7, z * 0.07);
+  if (shade > 0) { // visor down: a mirrored shield over the whole face, the star in it
+    g.globalAlpha = shade; const m = g.createLinearGradient(0, -z * 1.05, 0, -z * 0.2); m.addColorStop(0, '#fff3c4'); m.addColorStop(0.45, '#d9a640'); m.addColorStop(1, '#5a3c10');
+    g.fillStyle = m; g.beginPath(); g.ellipse(0, -z * 0.6, z * 0.42, z * 0.4, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
+  }
+  g.fillStyle = `rgba(255,255,255,${0.7 + shade * 0.3})`; circ(g, -z * 0.14, -z * 0.7, z * (0.07 + shade * 0.05));
   g.restore();
 }
 function pinSpot(c, s) {
@@ -137,7 +157,10 @@ export default {
   preview(g, W, H) { init(W, H); deepSpace(g, W, H); sun(g, W, H); g.fillStyle = '#2a6fbf'; circ(g, W * 0.2, H * 1.25, H * 0.55); astronaut(g, W * 0.68, H * 0.32, 0.5, 9, true); stars = null; crew = null; },
   draw(g, s) {
     const has = s.has || (() => true);
+    const hot = s.combo === 'sun' ? clamp(((s.skin.heat || 0) - SUN_HEAT) / (1 - SUN_HEAT), 0, 1) : 0;
+    sunK += (hot - sunK) * Math.min(1, s.dt * 2); if (sunK > 0.85) s.found?.('sun');
     if (!stars) init(s.W, s.H); sky(g, s.W, s.H, s.t, s.dpr || 1, has);
+    if (sunK > 0.01) star(g, s, sunK);
     if (has('satellite')) satellite(g, s.W, s.H, s.t, s.dt);
   },
   fx(g, s) {
@@ -154,12 +177,12 @@ export default {
         if (c.y < 80 || c.y > s.H - 120) { c.vy *= -1; c.y = clamp(c.y, 80, s.H - 120); }
         c.jet = (c.jet ?? rnd(2, 6)) - s.dt; if (c.jet <= 0) { c.jet = rnd(3, 7); c.pf = 1; c.vr += rnd(-0.4, 0.4); }
         c.pf = Math.max(0, (c.pf || 0) - s.dt * 1.5);
-        astronaut(g, c.x, c.y, c.rot, 9, Math.sin(s.t * 3 + c.off * 5) > 0.6, c.pf);
+        astronaut(g, c.x, c.y, c.rot, 9, Math.sin(s.t * 3 + c.off * 5) > 0.6, c.pf, clamp(sunK * 2.5, 0, 1));
       } else {
         const t = pinSpot(c, s);
         if (c.mode === 'land') { c.p = Math.min(1, c.p + s.dt / 0.8); if (c.p >= 1) c.mode = 'pinned'; }
         const k = c.mode === 'land' ? c.p * c.p * (3 - 2 * c.p) : 1;
-        astronaut(g, c.fx + (t.x - c.fx) * k, c.fy + (t.y - c.fy) * k, c.fr + (t.rot - c.fr) * k, 9, false);
+        astronaut(g, c.fx + (t.x - c.fx) * k, c.fy + (t.y - c.fy) * k, c.fr + (t.rot - c.fr) * k, 9, false, 0, clamp(sunK * 2.5, 0, 1));
         if (c.mode === 'pinned') { c.x = t.x; c.y = t.y; }
       }
     }

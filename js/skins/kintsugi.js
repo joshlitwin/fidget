@@ -42,6 +42,7 @@ export default {
   id: 'kintsugi',
   name: 'Kintsugi',
   blur: '#e7e1d5',
+  get breaking() { return brk; }, // -1 when whole, else seconds since it shattered (the desk cat steals a piece)
   voice: { wave: 'sine', base: 300, range: 520, harm: 2.76, noise: 0.15, nmul: 5, q: 3, vol: 0.05 },
   update(s) {
     if (armed && s.rpm > SHATTER) {

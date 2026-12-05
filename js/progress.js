@@ -2,7 +2,9 @@
 // rest by spinning. Basics unlock at milestones of total spins; advanced skins need feats, and each
 // feat only opens up once you've spun enough. Every scene also has its own elements that appear as
 // you spin while on that scene. All numbers are spins (revolutions at the displayed rpm).
+// Combos (js/combos.js) are found by playing; their riddles are listed from the start.
 // Saved in localStorage 'fidget.progress'. In #debug: fidget.progress.add(n), .unlockAll().
+import { COMBOS } from './combos.js';
 
 /* ---------- the path (tune here) ---------- */
 // Milestones on total spins, in order. kind: skin | scene | effect.
@@ -10,15 +12,17 @@ export const MILESTONES = [
   { kind: 'scene', id: 'desk', at: 500 },
   { kind: 'effect', id: 'sparks', at: 1500 },
   { kind: 'skin', id: 'frost', at: 3000 },
+  { kind: 'skin', id: 'glow', at: 4000 },
   { kind: 'scene', id: 'koi', at: 5000 },
   { kind: 'skin', id: 'bonsai', at: 7500 },
   { kind: 'scene', id: 'trails', at: 10000 },
+  { kind: 'skin', id: 'compass', at: 12000 },
   { kind: 'effect', id: 'gear', at: 14000 },
   { kind: 'scene', id: 'space', at: 20000 },
   { kind: 'effect', id: 'duet', at: 28000 },
 ];
 
-const REDLINE = 1700, BACKSPIN = 800, STEADY = [1000, 120, 10], SPINDOWN = 12, TRIPLE = [3, 60];
+const REDLINE = 1700, BACKSPIN = 800, STEADY = [1000, 120, 10], SPINDOWN = 12, TRIPLE = [3, 60], SWITCHBACK = [1000, 10];
 // Feats unlock skins. `from` is the total spins before the feat is available at all.
 export const FEATS = [
   { id: 'redline', skin: 'molten', from: 1500, name: 'Redline', hint: () => `Reach ${REDLINE.toLocaleString()} rpm` },
@@ -26,6 +30,7 @@ export const FEATS = [
   { id: 'steady', skin: 'zoetrope', from: 5000, name: 'Steady hand', hint: () => `Hold ${STEADY[0].toLocaleString()} rpm for ${STEADY[2]} s${best('steady')}` },
   { id: 'spindown', skin: 'watch', from: 7500, name: 'Long spin-down', hint: () => `One flick that spins for ${SPINDOWN} s${best('spindown')}` },
   { id: 'triple', skin: 'kintsugi', from: 10000, name: 'Triple redline', hint: () => `Hit redline ${TRIPLE[0]} times within ${TRIPLE[1]} s${st.best.triple ? ` (best ${st.best.triple})` : ''}` },
+  { id: 'switchback', skin: 'geode', from: 12000, name: 'Switchback', hint: () => `Pass ${SWITCHBACK[0].toLocaleString()} rpm one way, then the other way, within ${SWITCHBACK[1]} s` },
 ];
 
 // Scene elements, unlocked by spins done while on that scene. Scenes ask has(id).
@@ -39,7 +44,7 @@ export const SCENE_STEPS = {
 
 /* ---------- state ---------- */
 const KEY = 'fidget.progress';
-const fresh = () => ({ spins: 0, scene: {}, done: {}, best: { steady: 0, spindown: 0, triple: 0 } });
+const fresh = () => ({ spins: 0, scene: {}, done: {}, combos: {}, best: { steady: 0, spindown: 0, triple: 0 } });
 const st = (() => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o ? Object.assign(fresh(), o, { best: Object.assign(fresh().best, o.best) }) : fresh(); } catch (e) { return fresh(); } })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } };
 const best = k => (st.best[k] >= 1 ? ` (best ${Math.floor(st.best[k])} s)` : '');
@@ -83,6 +88,8 @@ export function all(sceneNames) {
   for (const m of MILESTONES) rows.push({ name: nameOf(m.kind, m.id), kind: m.kind, done: st.spins >= m.at, note: st.spins >= m.at ? '' : `${n(m.at)} spins` });
   rows.push({ head: 'Feats' });
   for (const f of FEATS) rows.push({ name: `${f.name} → ${nameOf('skin', f.skin)}`, kind: 'skin', done: !!st.done[f.id], note: st.done[f.id] ? '' : st.spins < f.from ? `opens at ${n(f.from)} spins` : f.hint() });
+  rows.push({ head: `Combos · ${COMBOS.filter(c => st.combos[c.id]).length} of ${COMBOS.length} found` });
+  for (const c of COMBOS) rows.push(st.combos[c.id] ? { name: c.name, kind: 'combo', done: true, note: `${nameOf('skin', c.skin)} on ${sceneNames[c.scene] || c.scene}` } : { name: `“${c.clue}”`, kind: 'combo', done: false, note: '' });
   for (const [id, steps] of Object.entries(SCENE_STEPS)) {
     if (!steps.length) continue;
     rows.push({ head: `${sceneNames[id] || id} · ${n(sceneSpins(id))} spins here` });
@@ -90,6 +97,12 @@ export function all(sceneNames) {
   }
   return rows;
 }
+/** A combo happened (called by the scene or skin that does it). */
+export function found(id) {
+  if (st.combos[id]) return; const c = COMBOS.find(x => x.id === id); if (!c) return;
+  st.combos[id] = true; save(); toast(`Combo found: ${c.name}`);
+}
+export const isFound = id => !!st.combos[id];
 
 /* ---------- unlock banners ---------- */
 const queue = []; let toastT = 0;
@@ -102,7 +115,7 @@ function pumpToast(dt) {
 }
 
 /* ---------- feats and counting ---------- */
-let steadyT = 0, steadyGap = 0, wasTouching = false, flick = -1, saveT = 0, redlines = [], over = false;
+let steadyT = 0, steadyGap = 0, wasTouching = false, flick = -1, saveT = 0, redlines = [], over = false, lastFast = { dir: 0, t: 0 };
 function complete(id) {
   if (st.done[id]) return; st.done[id] = true; save();
   const f = FEATS.find(x => x.id === id); toast(`${f.name}! Unlocked the ${nameOf('skin', f.skin)} skin`);
@@ -133,6 +146,11 @@ export function update({ rpm, om, K, dt, touching, scene }) {
     st.best.triple = Math.max(st.best.triple, redlines.length);
     if (redlines.length >= TRIPLE[0]) complete('triple');
   }
+  if (open('switchback') && rpm >= SWITCHBACK[0]) {
+    const t = performance.now() / 1000, dir = Math.sign(om);
+    if (lastFast.dir && dir !== lastFast.dir && t - lastFast.t <= SWITCHBACK[1]) complete('switchback');
+    lastFast = { dir, t };
+  }
   wasTouching = touching;
   pumpToast(dt);
   saveT += dt; if (saveT > 3) { saveT = 0; save(); }
@@ -143,3 +161,4 @@ addEventListener('pagehide', save);
 export function add(x, scene) { st.spins += x; if (scene) st.scene[scene] = sceneSpins(scene) + x; save(); }
 export function unlockAll() { st.spins = 1e6; for (const id of Object.keys(SCENE_STEPS)) st.scene[id] = 1e6; for (const f of FEATS) st.done[f.id] = true; save(); }
 export function reset() { Object.assign(st, fresh()); save(); }
+export function forgetCombos() { st.combos = {}; save(); }

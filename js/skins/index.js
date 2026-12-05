@@ -7,5 +7,8 @@ import zoetrope from './zoetrope.js';
 import frost from './frost.js';
 import bonsai from './bonsai.js';
 import watch from './watch.js';
+import glow from './glow.js';
+import compass from './compass.js';
+import geode from './geode.js';
 
-export default [classic, newton, molten, kintsugi, zoetrope, frost, bonsai, watch];
+export default [classic, frost, glow, bonsai, compass, molten, newton, zoetrope, watch, kintsugi, geode];

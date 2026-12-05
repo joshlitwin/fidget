@@ -33,6 +33,7 @@ export default {
   id: 'watch',
   name: 'Pocket watch',
   blur: '#c9a24e',
+  get time() { return new Date(Date.now() + ahead * 1000); }, // what the watch says (the Time-lapse combo runs the sky by it)
   voice: { wave: 'square', base: 60, range: 160, noise: 0.35, nmul: 6, q: 4, vol: 0.03 },
   update(s) {
     ahead += Math.abs(s.om) * s.dt * AHEAD;

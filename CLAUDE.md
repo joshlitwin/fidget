@@ -18,6 +18,7 @@ A phone-first fidget spinner toy. Josh's project, built with Claude. Hosted on G
 - `js/skins/` — one file per skin, listed in `js/skins/index.js`.
 - `js/scenes/` — one file per scene (background), listed in `js/scenes/index.js`.
 - `js/effects/` — one file per effect, listed in `js/effects/index.js`.
+- `js/combos.js` — the skin-on-scene combos and their riddles.
 - `js/progress.js` — the unlock path (localStorage `fidget.progress`): milestones on total spins unlock basic skins, scenes and effects; feats (each opening at a spin count) unlock advanced skins; each scene has elements that appear as you spin on it, which scenes check with `s.has(id)`. Every skin, scene and effect gets a `locked` getter (a hint string while locked). All the numbers live at the top of the file. In `#debug`: `fidget.progress.add(n, sceneId)`, `.unlockAll()`, `.reset()`.
 
 ## Adding a skin
@@ -27,6 +28,9 @@ Make `js/skins/<id>.js` exporting an object, add it to `js/skins/index.js`, and 
 - optional `update(s)` once per frame (for state like heat), `fx(g, s)` drawn after the body in the same frame (centre-translated, not rotated), `blur` (colour of the speed disc, can be a getter), `steady` (truthy turns off motion blur, as Zoetrope does when its strobe locks), `voice` (see `sound.js`).
 - one-off event sounds: `import { ping } from '../sound.js'`. It respects the sound toggle.
 - a skin that keeps its own history (like Kintsugi's seams) uses its own localStorage key, `fidget.<id>`.
+
+## Combos
+`js/combos.js` lists each combo: a skin on a scene that does something different, with a riddle shown in Progress from the start. `s.combo` is the active combo id (or null) in every hook; the scene or skin that does it checks `s.combo === '<id>'` and calls `s.found('<id>')` when it happens (the first time shows a banner). Skins expose state combos need as getters: Molten `heat`, Bonsai `leaves`, Kintsugi `breaking`, Pocket watch `time`, Glow `charge` and `lights(s)`. A scene can set `friction` (number or getter) too, as the frozen pond does. `fidget.progress.forgetCombos()` in `#debug`.
 
 ## Adding a scene
 Make `js/scenes/<id>.js` exporting `{ id, name, preview(g, w, h), draw(g, s) }`, add it to `js/scenes/index.js`, and give it a milestone and its element steps in `js/progress.js`. Draw each unlockable element only when `s.has('<element id>')` (fall back to showing everything when `s.has` is missing, as in previews). `draw` paints the full screen behind the spinner. `s` also has `W`, `H`, `cx`, `cy`, and `nudge(dOm)` to push the spinner. Optional `fx(g, s)` draws in screen coordinates on top of the spinner (the cat's paw, the astronauts). Optional `shadow(s)` returns `{ dx, dy, blur, color }` (offsets and blur as fractions of R) and the spinner casts a soft shadow that blurs into a disc as it speeds up. `s.dpr` is the pixel ratio for cached layers.

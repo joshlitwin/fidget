@@ -15,8 +15,10 @@ const ROLL = 1.1;         // how fast the pencil creeps at full buzz
 const DRAFT = 40;         // px/s of draft around the spinner at 1,500 rpm (steam, dust, papers)
 const DUST = 46;          // dust motes in the lamp light
 const LAMP_WOBBLE = 3;    // px the lamp shade sways at full buzz
+const LEAF_COOL = 1.2;    // Leaf hunter combo: seconds between the cat's swipes at falling leaves
+const RAINBOWS = 16;      // Lamp rainbows combo: flecks of colour thrown by the geode
 
-let busy = 0, cool = 6, paw = -1, swatted = false, drift = 0, tail = 0, roll = 0, wob = { x: 0, y: 0, vx: 0, vy: 0 }, dust = null;
+let busy = 0, cool = 6, job = null, chip = null, prevBrk = -1, drift = 0, tail = 0, roll = 0, wob = { x: 0, y: 0, vx: 0, vy: 0 }, dust = null;
 
 const lampAt = (W, H) => ({ x: W * 0.02, y: H * 0.3 });
 /** Wind at a point from the spinning spinner: tangential, falling off with distance. */
@@ -169,6 +171,42 @@ function motes(g, s, L) {
   g.restore();
 }
 
+/** Lamp rainbows: light through the geode's crystals lands on the desk as spectral flecks that turn with it. */
+function rainbows(g, s) {
+  const spd = Math.abs(s.om), smear = 0.05 + Math.min(1.2, spd * 0.012);
+  g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+  for (let i = 0; i < RAINBOWS; i++) {
+    const d = s.R * (1.7 + (i % 5) * 0.48 + (i % 3) * 0.13), th = s.a * (i % 2 ? 1 : -0.5) + i * 2.399, w = 7 + (i % 4) * 2;
+    const gr = g.createRadialGradient(s.cx, s.cy, d - w / 2, s.cx, s.cy, d + w / 2);
+    ['rgba(150,60,255,0)', 'rgba(110,90,255,.5)', 'rgba(60,170,255,.55)', 'rgba(80,255,120,.5)', 'rgba(255,240,80,.55)', 'rgba(255,140,40,.5)', 'rgba(255,40,40,0)'].forEach((c, k, a) => gr.addColorStop(k / (a.length - 1), c));
+    g.strokeStyle = gr; g.lineWidth = w; g.beginPath(); g.arc(s.cx, s.cy, d, th, th + smear * (Math.sign(s.om) || 1) * (0.6 + (i % 3) * 0.3), s.om < 0); g.stroke();
+  }
+  g.restore();
+}
+/** The cat's share: a chip of the broken kintsugi lying on the desk. */
+function drawChip(g, c, sd, dpr) {
+  g.save(); g.translate(c.x, c.y); g.rotate(c.rot); g.globalAlpha = c.alpha;
+  softShadow(g, 3 * dpr, () => { g.beginPath(); g.moveTo(-9 + sd.x * 3, -6 + sd.y * 3); g.lineTo(10 + sd.x * 3, -3 + sd.y * 3); g.lineTo(-2 + sd.x * 3, 9 + sd.y * 3); g.fill(); });
+  g.fillStyle = '#f4f0e6'; g.beginPath(); g.moveTo(-9, -6); g.lineTo(10, -3); g.lineTo(-2, 9); g.closePath(); g.fill();
+  g.strokeStyle = '#2f5fa7'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(-6, -4); g.quadraticCurveTo(2, 0, 4, -2); g.stroke();
+  g.strokeStyle = 'rgba(120,110,95,.6)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-9, -6); g.lineTo(10, -3); g.lineTo(-2, 9); g.closePath(); g.stroke();
+  g.restore();
+}
+/** The cat's paw reaching in from the right edge to (tx, ty). ext: 0 out of sight to 1 fully in. */
+function drawPaw(g, s, tx, ty, ext) {
+  const y = ty, x0 = s.W + 30, x = x0 + (tx - x0) * Math.sin(clamp(ext, 0, 1) * Math.PI / 2), w = s.R * 0.46;
+  g.fillStyle = 'rgba(30,12,0,.3)'; g.beginPath(); g.roundRect(x + 8, y - w / 2 + 10, s.W, w, w / 2); g.fill();
+  const fur = g.createLinearGradient(0, y - w / 2, 0, y + w / 2); fur.addColorStop(0, '#f2ac63'); fur.addColorStop(1, '#c97a35');
+  g.fillStyle = fur; g.beginPath(); g.roundRect(x, y - w / 2, s.W, w, w / 2); g.fill();
+  g.strokeStyle = '#b0612a'; g.lineWidth = w * 0.14; for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(x + k * w * 0.7, y - w * 0.45); g.lineTo(x + k * w * 0.7 - w * 0.15, y + w * 0.45); g.stroke(); }
+  const pg = g.createRadialGradient(x + w * 0.05, y - w * 0.2, 0, x + w * 0.2, y, w * 0.62); pg.addColorStop(0, '#f8c48c'); pg.addColorStop(1, '#e0954d');
+  g.fillStyle = pg; circ(g, x + w * 0.2, y, w * 0.62);
+  g.fillStyle = '#f9cfa0'; for (let k = -1; k <= 1; k++) circ(g, x - w * 0.28, y + k * w * 0.3, w * 0.17);
+  g.fillStyle = '#d98d8d'; for (let k = -1; k <= 1; k++) circ(g, x - w * 0.3, y + k * w * 0.3, w * 0.07);
+}
+/** Send the paw for something. target() gives its current spot; hit() runs once at full reach; done() when it's back. */
+const swat = (target, hit, done) => { job = { t: 0, target, hit, done, struck: false }; };
+
 export default {
   id: 'desk',
   name: 'Desk',
@@ -204,18 +242,43 @@ export default {
       const off = Math.sin(roll * 0.5) * U * 0.05, px = W * 0.78 + Math.cos(-0.6 + Math.PI / 2) * off, py = H * 0.78 + Math.sin(-0.6 + Math.PI / 2) * off;
       pencil(g, px + jit(3), py + jit(4), U, off / (U * 0.022), shadowDir(W, H, px, py, lampOn), dpr);
     }
+    // The cat's share: when the kintsugi shatters here, a chip skids off onto the desk
+    const brk = s.combo === 'shard' ? s.skin.breaking : -1;
+    if (brk >= 0 && prevBrk < 0) { const b = s.a + ((Math.random() * 3) | 0) * TAU / 3, v = 260; chip = { x: s.cx + Math.cos(b) * s.R * 1.3, y: s.cy + Math.sin(b) * s.R * 1.3, vx: Math.cos(b) * v - Math.sin(b) * s.om * 4, vy: Math.sin(b) * v + Math.cos(b) * s.om * 4, rot: rnd(0, TAU), vr: rnd(-8, 8), t: 0, alpha: 1, pushed: false }; ping(2400, 0.08, 'triangle', 0.05); }
+    prevBrk = brk;
+    if (chip) {
+      chip.t += s.dt; const fr = Math.exp(-(chip.pushed ? 0.6 : 3.2) * s.dt); chip.vx *= fr; chip.vy *= fr; chip.vr *= fr;
+      chip.x += chip.vx * s.dt; chip.y += chip.vy * s.dt; chip.rot += chip.vr * s.dt;
+      if (!chip.pushed && (chip.x < 10 || chip.x > W - 10)) { chip.x = clamp(chip.x, 10, W - 10); chip.vx *= -0.4; }
+      if (!chip.pushed && (chip.y < 60 || chip.y > H - 120)) { chip.y = clamp(chip.y, 60, H - 120); chip.vy *= -0.4; }
+      if (chip.pushed && chip.x > W + 20) { ping(2900, 0.25, 'sine', 0.05); ping(2100, 0.3, 'triangle', 0.03); chip = null; } // over the edge, tink
+      else if (!has('cat') && chip.t > 6) { chip.alpha -= s.dt; if (chip.alpha <= 0) chip = null; }
+      if (chip) drawChip(g, chip, shadowDir(W, H, chip.x, chip.y, lampOn), dpr);
+    }
     if (has('mug')) { const mx = W * 0.8, my = H * 0.2; mug(g, mx + jit(5), my + jit(6), U * 0.11, a, s.t, shadowDir(W, H, mx, my, lampOn), draft(s, mx, my), dpr); }
     if (lampOn) {
       const k = 30, c = 5; // the shade on its spring: driven by the buzz, damped
       wob.vx += (-k * wob.x - c * wob.vx + Math.sin(s.t * 31) * buzz * LAMP_WOBBLE * k) * s.dt; wob.vy += (-k * wob.y - c * wob.vy + Math.cos(s.t * 23) * buzz * LAMP_WOBBLE * k) * s.dt;
       wob.x += wob.vx * s.dt; wob.y += wob.vy * s.dt;
+      if (s.combo === 'rainbow') { rainbows(g, s); s.found?.('rainbow'); }
       motes(g, s, lampAt(W, H));
       lamp(g, W, H, s.t, wob.x, wob.y);
     }
   },
   fx(g, s) {
     if (s.has && !s.has('cat')) return;
-    const want = paw < 0 && cool <= 0 && busy > CAT_AFTER * CAT_TAIL ? clamp((busy - CAT_AFTER * CAT_TAIL) / (CAT_AFTER * (1 - CAT_TAIL)), 0, 1) : 0;
+    const leaves = s.combo === 'leaves' ? s.skin.leaves || [] : null, waiting = chip && !chip.pushed && chip.t > 0.9 && Math.hypot(chip.vx, chip.vy) < 8;
+    if (!job && cool <= 0) {
+      if (waiting) { // the chip is the cat's now
+        const c = chip; swat(() => ({ x: c.x, y: c.y }), () => { c.pushed = true; c.vx = 560; c.vy = rnd(-40, 40); c.vr = rnd(-10, 10); ping(180, 0.15, 'triangle', 0.08, 0.6); s.found?.('shard'); }, () => { cool = 3; });
+      } else if (leaves) { // Leaf hunter: it ignores the spinner and goes for the leaves
+        const L = leaves.filter(p => p.life > 0.7 && s.cx + p.x > s.W * 0.45 && s.cx + p.x < s.W - 10).sort((a, b) => b.x - a.x)[0];
+        if (L) swat(() => ({ x: s.cx + L.x, y: s.cy + L.y }), () => { L.vx = -rnd(300, 480); L.vy = -rnd(60, 160); L.vr = rnd(-25, 25); L.life = Math.max(L.life, 1.5); ping(260, 0.1, 'triangle', 0.06, 0.7); s.found?.('leaves'); }, () => { cool = LEAF_COOL; });
+      } else if (busy > CAT_AFTER) {
+        swat(() => ({ x: s.cx + s.R * 1.35, y: s.cy + s.R * 0.35 }), () => { s.nudge(rnd(8, 14) * (Math.random() < 0.5 ? -1 : 1)); ping(180, 0.15, 'triangle', 0.08, 0.6); }, () => { busy = 0; cool = CAT_COOLDOWN; });
+      }
+    }
+    const want = job ? 0 : leaves?.length || waiting ? 1 : cool <= 0 && !leaves && busy > CAT_AFTER * CAT_TAIL ? clamp((busy - CAT_AFTER * CAT_TAIL) / (CAT_AFTER * (1 - CAT_TAIL)), 0, 1) : 0;
     tail += (want - tail) * Math.min(1, s.dt * 3);
     if (tail > 0.01) { // the tail flicks in from the edge: the cat has noticed
       const ty = s.H * 0.6, x0 = s.W + 12, sw = Math.sin(s.t * (2 + tail * 3)) * 0.5;
@@ -227,20 +290,11 @@ export default {
       g.strokeStyle = '#b8682a'; g.lineWidth = s.R * 0.05; g.setLineDash([s.R * 0.06, s.R * 0.12]);
       g.beginPath(); g.moveTo(x0, ty); g.quadraticCurveTo(x0 - s.R * 0.9 * tail, ty - s.R * (0.2 + sw), x0 - s.R * 0.7 * tail, ty - s.R * (0.9 + sw * 0.6) * tail); g.stroke(); g.setLineDash([]);
     }
-    if (paw < 0 && busy > CAT_AFTER && cool <= 0) { paw = 0; swatted = false; }
-    if (paw < 0) return;
-    paw += s.dt;
-    const ext = paw < 0.5 ? paw / 0.5 : paw < 0.75 ? 1 : 1 - (paw - 0.75) / 0.5;
-    if (paw > 0.5 && !swatted) { swatted = true; s.nudge(rnd(8, 14) * (Math.random() < 0.5 ? -1 : 1)); ping(180, 0.15, 'triangle', 0.08, 0.6); }
-    if (paw > 1.25) { paw = -1; busy = 0; cool = CAT_COOLDOWN; return; }
-    const y = s.cy + s.R * 0.35, x0 = s.W + 30, x1 = s.cx + s.R * 1.35, x = x0 + (x1 - x0) * Math.sin(clamp(ext, 0, 1) * Math.PI / 2), w = s.R * 0.46;
-    g.fillStyle = 'rgba(30,12,0,.3)'; g.beginPath(); g.roundRect(x + 8, y - w / 2 + 10, s.W, w, w / 2); g.fill();
-    const fur = g.createLinearGradient(0, y - w / 2, 0, y + w / 2); fur.addColorStop(0, '#f2ac63'); fur.addColorStop(1, '#c97a35');
-    g.fillStyle = fur; g.beginPath(); g.roundRect(x, y - w / 2, s.W, w, w / 2); g.fill();
-    g.strokeStyle = '#b0612a'; g.lineWidth = w * 0.14; for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(x + k * w * 0.7, y - w * 0.45); g.lineTo(x + k * w * 0.7 - w * 0.15, y + w * 0.45); g.stroke(); }
-    const pg = g.createRadialGradient(x + w * 0.05, y - w * 0.2, 0, x + w * 0.2, y, w * 0.62); pg.addColorStop(0, '#f8c48c'); pg.addColorStop(1, '#e0954d');
-    g.fillStyle = pg; circ(g, x + w * 0.2, y, w * 0.62);
-    g.fillStyle = '#f9cfa0'; for (let k = -1; k <= 1; k++) circ(g, x - w * 0.28, y + k * w * 0.3, w * 0.17);
-    g.fillStyle = '#d98d8d'; for (let k = -1; k <= 1; k++) circ(g, x - w * 0.3, y + k * w * 0.3, w * 0.07);
+    if (!job) return;
+    job.t += s.dt;
+    const ext = job.t < 0.5 ? job.t / 0.5 : job.t < 0.75 ? 1 : 1 - (job.t - 0.75) / 0.5, p = job.at || job.target();
+    if (job.t > 0.5 && !job.struck) { job.struck = true; job.at = p; job.hit(); } // after the hit the paw stays where it struck
+    if (job.t > 1.25) { const d = job.done; job = null; d(); return; }
+    drawPaw(g, s, p.x, p.y, ext);
   },
 };
