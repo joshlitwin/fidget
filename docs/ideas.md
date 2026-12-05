@@ -15,7 +15,7 @@ Picked by Josh on 5 Dec 2026: build all of these, in batches.
 - **Bonsai:** each lobe is a tiny tree. Leaves blow off at speed and grow back at rest.
 - **Pocket watch:** exposed gears mesh and drive tiny clock hands that run ahead with speed.
 
-## Batch 3: scenes
+## Batch 3: scenes (done)
 - **Desk:** a coffee mug that ripples at high rpm, papers that flutter, and a cat that eventually swats.
 - **Koi pond:** the spinner floats, makes a whirlpool, and fish circle in its wake.
 - **Space station:** a ring station, and at speed tiny astronauts get pinned to the rim.

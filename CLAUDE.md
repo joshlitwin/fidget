@@ -27,7 +27,7 @@ Make `js/skins/<id>.js` exporting an object, then add it to `js/skins/index.js`:
 - a skin that keeps its own history (like Kintsugi's seams) uses its own localStorage key, `fidget.<id>`.
 
 ## Adding a scene
-Make `js/scenes/<id>.js` exporting `{ id, name, preview(g, w, h), draw(g, s) }` and add it to `js/scenes/index.js`. `draw` paints the full screen. `s` also has `W`, `H`, `cx`, `cy`.
+Make `js/scenes/<id>.js` exporting `{ id, name, preview(g, w, h), draw(g, s) }` and add it to `js/scenes/index.js`. `draw` paints the full screen behind the spinner. `s` also has `W`, `H`, `cx`, `cy`, and `nudge(dOm)` to push the spinner. Optional `fx(g, s)` draws in screen coordinates on top of the spinner (the cat's paw, the astronauts).
 
 ## Roadmap
-See `docs/ideas.md`. It's built in batches. Foundation and skins are done.
+See `docs/ideas.md`. It's built in batches. Foundation, skins and scenes are done. Effects and unlocks are next.

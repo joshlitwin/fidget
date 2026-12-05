@@ -49,6 +49,9 @@ cv.addEventListener('pointermove', e => {
 const up = e => { if (drag && e.pointerId === drag.id) drag = null; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 
+/** Lets a scene push the spinner (the desk cat swats it). */
+const nudge = d => { sp.om += d; };
+
 /* ---------- readouts ---------- */
 const fmtM = m => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`);
 const LADDER = [[100, 'football field', 'football fields'], [400, 'lap of a running track', 'laps of a running track'], [42195, 'marathon', 'marathons'], [40075000, 'trip around the equator', 'trips around the equator']];
@@ -101,7 +104,7 @@ function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; T += dt;
   const dec = (Math.abs(sp.om) * 0.22 + 0.6) * dt;
   sp.om = Math.sign(sp.om) * Math.max(0, Math.abs(sp.om) - dec); sp.a += sp.om * dt;
-  const rpm = Math.abs(sp.om) * K, s = { R, a: sp.a, om: sp.om, rpm, dt, t: T, W, H, cx, cy };
+  const rpm = Math.abs(sp.om) * K, s = { R, a: sp.a, om: sp.om, rpm, dt, t: T, W, H, cx, cy, nudge };
   const sk = skin(), sc = scene();
   sk.update?.(s);
 
@@ -113,6 +116,7 @@ function frame(ts) {
   if (blurOK && spd > 6) for (let k = 2; k > 0; k--) { g.globalAlpha = 0.16; sk.draw(g, { ...s, a: sp.a - k * Math.sign(sp.om) * Math.min(0.5, spd * 0.012), ghost: true }); }
   g.globalAlpha = 1; sk.draw(g, s); sk.fx?.(g, s);
   g.restore();
+  g.globalAlpha = 1; sc.fx?.(g, s);
 
   const d = spd * dt * TIP; st.odo.total += d; st.odo.today += d;
   readouts(rpm, dt);
