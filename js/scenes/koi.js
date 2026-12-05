@@ -1,10 +1,22 @@
 // Koi pond: the spinner floats. Spin it and the water turns into a slow whirlpool,
 // and the koi fall in and circle in its wake. At rest they wander off.
 import { TAU, clamp, rnd, circ } from '../draw.js';
+import { ping } from '../sound.js';
 
 const ORBIT_RPM = 300;  // above this the fish start circling
 const PATTERNS = [['#f4f1ea', '#f07a28'], ['#f07a28', '#f4f1ea'], ['#f4f1ea', '#222222'], ['#f5b041', '#f4f1ea'], ['#f4f1ea', '#d9481c'], ['#2b2b2b', '#f07a28']];
-let fish = null, pads = null, swirl = 0;
+const HOP_RPM = 1200;  // the frog jumps pads when you spin faster than this
+let fish = null, pads = null, swirl = 0, frog = { pad: 0, from: 0, t: -1, cool: 0 };
+const fishCount = has => 1 + (has('koi3') ? 2 : 0) + (has('koi6') ? 3 : 0);
+function drawFrog(g, x, y, z, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(z, z);
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(3, 4, 12, 10, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#3f9a3a'; for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(sx * 10, 6, 7, 4, sx * 0.6, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(sx * 8, -6, 5, 3, -sx * 0.6, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#5cbf4a'; g.beginPath(); g.ellipse(0, 0, 10, 12, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#7fd86a'; g.beginPath(); g.arc(-5, -9, 4, 0, Math.PI * 2); g.arc(5, -9, 4, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1b1b1b'; g.beginPath(); g.arc(-5, -10, 1.8, 0, Math.PI * 2); g.arc(5, -10, 1.8, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
 
 function init(W, H) {
   fish = PATTERNS.map((c, i) => ({ x: rnd(0, W), y: rnd(0, H), h: rnd(0, TAU), v: 30, c, len: rnd(42, 56), ph: rnd(0, TAU), lane: i }));
@@ -30,13 +42,13 @@ function koi(g, f, t) {
   g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(-L * 0.18, -L * 0.17, L * 0.12, L * 0.05, -0.4, 0, TAU); g.ellipse(-L * 0.18, L * 0.17, L * 0.12, L * 0.05, 0.4, 0, TAU); g.fill();
   g.restore();
 }
-function lilies(g, list, W, H) {
+function lilies(g, list, W, H, flower = true) {
   for (const p of list) {
     const x = p.x * W, y = p.y * H;
     g.fillStyle = 'rgba(0,0,0,.2)'; circ(g, x + 4, y + 5, p.r);
     g.fillStyle = '#3f8a3a'; g.beginPath(); g.moveTo(x, y); g.arc(x, y, p.r, p.rot + 0.35, p.rot + TAU - 0.05); g.closePath(); g.fill();
     g.strokeStyle = 'rgba(20,60,20,.35)'; g.lineWidth = 1; for (let k = 0; k < 6; k++) { const a = p.rot + 0.5 + k; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * p.r * 0.85, y + Math.sin(a) * p.r * 0.85); g.stroke(); }
-    if (p.flower) { g.fillStyle = '#f7a8c8'; for (let k = 0; k < 6; k++) { const a = k * TAU / 6; circ(g, x + Math.cos(a) * 7, y + Math.sin(a) * 7, 6); } g.fillStyle = '#ffe17a'; circ(g, x, y, 4); }
+    if (p.flower && flower) { g.fillStyle = '#f7a8c8'; for (let k = 0; k < 6; k++) { const a = k * TAU / 6; circ(g, x + Math.cos(a) * 7, y + Math.sin(a) * 7, 6); } g.fillStyle = '#ffe17a'; circ(g, x, y, 4); }
   }
 }
 
@@ -53,7 +65,8 @@ export default {
     g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 2;
     for (let k = 0; k < 6; k++) { g.beginPath(); for (let x = 0; x <= W; x += 20) g.lineTo(x, (k + 0.5) * H / 6 + Math.sin(x * 0.02 + s.t * 0.7 + k) * 8); g.stroke(); }
     if (a > 0) for (let k = 0; k < 7; k++) { const r = R * (1.6 + k * 0.32), st = swirl + k * 0.9; g.strokeStyle = `rgba(255,255,255,${0.16 * a})`; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r, st, st + 1.7); g.stroke(); }
-    for (const f of fish) {
+    const has = s.has || (() => true), nFish = fishCount(has);
+    for (const f of fish.slice(0, nFish)) {
       let want;
       if (a > 0) {
         const dx = f.x - cx, dy = f.y - cy, d = Math.hypot(dx, dy) || 1, ring = R * (1.55 + f.lane * 0.08);
@@ -71,6 +84,16 @@ export default {
     }
     for (let k = 0; k < 3; k++) { const f = (s.t * 0.25 + k / 3) % 1; g.strokeStyle = `rgba(255,255,255,${0.22 * (1 - f)})`; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, R * 1.5 + f * R * 1.4, 0, TAU); g.stroke(); }
     g.fillStyle = 'rgba(0,20,25,.28)'; circ(g, cx + 8, cy + 12, R * 1.45);
-    lilies(g, pads, W, H);
+    if (has('pads')) lilies(g, pads, W, H, has('lotus'));
+    if (has('frog') && has('pads')) {
+      frog.cool -= s.dt;
+      if (frog.t < 0 && s.rpm > HOP_RPM && frog.cool <= 0) { frog.from = frog.pad; frog.pad = (frog.pad + 1 + ((Math.random() * (pads.length - 1)) | 0)) % pads.length; frog.t = 0; frog.cool = 1.5; ping(140, 0.18, 'square', 0.04, 1.8); }
+      const P = i => ({ x: pads[i].x * W, y: pads[i].y * H });
+      if (frog.t >= 0) {
+        frog.t += s.dt / 0.7; const k = Math.min(1, frog.t), a0 = P(frog.from), a1 = P(frog.pad);
+        drawFrog(g, a0.x + (a1.x - a0.x) * k, a0.y + (a1.y - a0.y) * k, 1 + Math.sin(k * Math.PI) * 0.6, Math.atan2(a1.y - a0.y, a1.x - a0.x) + Math.PI / 2);
+        if (frog.t >= 1) frog.t = -1;
+      } else { const q = P(frog.pad); drawFrog(g, q.x, q.y, 1, Math.sin(s.t * 0.5) * 0.3); }
+    }
   },
 };

@@ -2,7 +2,7 @@ import SKINS from './skins/index.js';
 import SCENES from './scenes/index.js';
 import EFFECTS from './effects/index.js';
 import * as sound from './sound.js';
-import * as feats from './feats.js';
+import * as progress from './progress.js';
 import { TAU, clamp, PAIR_ANGLE } from './draw.js';
 
 const $ = s => document.querySelector(s);
@@ -26,10 +26,10 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 if (st.odo.day !== dayKey()) { st.odo.day = dayKey(); st.odo.today = 0; }
 st.fx = st.fx.filter(id => EFFECTS.some(e => e.id === id));
-feats.attach(SKINS);
+progress.attach(SKINS, SCENES, EFFECTS);
 const skin = () => SKINS.find(s => s.id === st.skin && !s.locked) || SKINS[0];
-const scene = () => SCENES.find(s => s.id === st.scene) || SCENES[0];
-const active = () => EFFECTS.filter(e => st.fx.includes(e.id));
+const scene = () => SCENES.find(s => s.id === st.scene && !s.locked) || SCENES[0];
+const active = () => EFFECTS.filter(e => st.fx.includes(e.id) && !e.locked);
 const pairFx = () => active().find(e => e.pair);
 
 /* ---------- layout ---------- */
@@ -100,7 +100,11 @@ function readouts(rpm, dt) {
   if (rpm > st.best) st.best = rpm;
   odoT += dt;
   if (odoT > 0.25) {
-    odoT = 0; $('#best').textContent = `Best ${(Math.round(st.best / 10) * 10).toLocaleString()} rpm`; $('#odo').textContent = odoText();
+    odoT = 0; $('#best').textContent = `Best ${(Math.round(st.best / 10) * 10).toLocaleString()} rpm`;
+    const nx = progress.next(scene().id), el = $('#next');
+    el.hidden = !nx;
+    if (nx) { $('#nextTxt').textContent = `Next: ${nx.label} · ${Math.ceil(nx.left).toLocaleString()} spins to go`; $('#nextBar').style.width = `${Math.min(100, nx.frac * 100).toFixed(1)}%`; }
+    if (sheet.dataset.kind === 'progress' && !sheet.hidden) fillProgress();
     controls();
   }
 }
@@ -117,16 +121,33 @@ function controls() {
 
 /* ---------- picker sheet ---------- */
 const sheet = $('#sheet');
-const TITLES = { skin: 'Skins', scene: 'Scenes', fx: 'Effects' };
+const TITLES = { skin: 'Skins', scene: 'Scenes', fx: 'Effects', progress: 'Progress' };
 function thumb(kind, it) {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
   if (kind === 'skin') { x.fillStyle = '#20242a'; x.fillRect(0, 0, 128, 128); x.translate(64, 64); it.draw(x, { R: 30, a: -0.4, om: 0, rpm: 0, dt: 0, t: 0, preview: true }); }
   else it.preview(x, 128, 128);
   return c;
 }
+function fillProgress() {
+  const box = $('#plist'), names = Object.fromEntries(SCENES.map(s => [s.id, s.name]));
+  box.innerHTML = '';
+  const odo = document.createElement('p'); odo.className = 'odo'; odo.textContent = odoText(); box.append(odo);
+  for (const r of progress.all(names)) {
+    if (r.head) { const h = document.createElement('h3'); h.textContent = r.head; box.append(h); continue; }
+    const li = document.createElement('div'); li.className = 'prow' + (r.done ? ' done' : '');
+    const a = document.createElement('span'); a.textContent = (r.done ? '✓ ' : '') + r.name;
+    const b = document.createElement('small'); b.textContent = r.note;
+    li.append(a, b); box.append(li);
+  }
+}
 function openSheet(kind) {
-  const list = kind === 'skin' ? SKINS : kind === 'scene' ? SCENES : EFFECTS, row = $('#opts');
+  const row = $('#opts'), box = $('#plist');
   $('#sheetTitle').textContent = TITLES[kind];
+  sheet.dataset.kind = kind; sheet.hidden = false;
+  document.querySelectorAll('[data-sheet]').forEach(t => t.setAttribute('aria-expanded', String(t.dataset.sheet === kind)));
+  row.hidden = kind === 'progress'; box.hidden = kind !== 'progress';
+  if (kind === 'progress') { fillProgress(); return; }
+  const list = kind === 'skin' ? SKINS : kind === 'scene' ? SCENES : EFFECTS;
   row.innerHTML = '';
   for (const it of list) {
     const b = document.createElement('button'); b.className = 'opt';
@@ -140,11 +161,9 @@ function openSheet(kind) {
     } else b.addEventListener('click', () => { pick(kind, it); openSheet(kind); });
     row.append(b);
   }
-  sheet.dataset.kind = kind; sheet.hidden = false;
-  document.querySelectorAll('[data-sheet]').forEach(t => t.setAttribute('aria-expanded', String(t.dataset.sheet === kind)));
 }
 function pick(kind, it) {
-  if (kind !== 'fx') { st[kind] = it.id; save(); return; }
+  if (kind !== 'fx') { st[kind] = it.id; save(); layout(); return; }
   if (st.fx.includes(it.id)) { st.fx = st.fx.filter(id => id !== it.id); it.disable?.(); }
   else {
     if (it.pair) for (const o of EFFECTS) if (o.pair && st.fx.includes(o.id)) { st.fx = st.fx.filter(id => id !== o.id); o.disable?.(); }
@@ -196,10 +215,10 @@ function frame(ts) {
 
   const rpm = Math.abs(A.om) * K;
   const s = { R: A.R, a: A.a, om: A.om, rpm, dt, t: T, W, H, cx: A.x, cy: A.y, nudge, sym: sk.symmetry || 3,
-    pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk };
+    pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk, has: el => progress.has(sc.id, el) };
   sk.update?.(s);
   for (const e of fx) e.update?.(s);
-  feats.update({ rpm, om: A.om, dt, touching: drags.size > 0 });
+  progress.update({ rpm, om: A.om, K, dt, touching: drags.size > 0, scene: sc.id });
 
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0;
   sc.draw(g, s);
@@ -218,5 +237,5 @@ function frame(ts) {
   requestAnimationFrame(frame);
 }
 addEventListener('pagehide', save);
-if (location.hash === '#debug') window.fidget = { sp: A, A, B, st, K, EFFECTS, feats }; // for testing: set fidget.sp.om from the console
+if (location.hash === '#debug') window.fidget = { sp: A, A, B, st, K, EFFECTS, progress }; // for testing: set fidget.sp.om from the console
 requestAnimationFrame(frame);

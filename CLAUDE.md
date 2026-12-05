@@ -10,7 +10,7 @@ A phone-first fidget spinner toy. Josh's project, built with Claude. Hosted on G
 - Test by serving locally (`python3 -m http.server`) and driving it in headless Chrome. Modules don't load from `file://`. Open with `#debug` to get `window.fidget = { sp, A, B, st, K, EFFECTS }`, so you can set `fidget.A.om` (rad/s; rpm = om × K) and `fidget.st.skin` directly.
 
 ## Layout
-- `index.html` — page shell: canvas, top bar (sound toggle), rpm readout, effect buttons bar, odometer, Skin / Scene / Effects buttons, picker sheet.
+- `index.html` — page shell: canvas, top bar (sound toggle), rpm readout, unlock banner, effect buttons bar, next-unlock bar, Skin / Scene / Effects / Progress buttons, picker sheet (a row of options, or the Progress list).
 - `css/app.css` — all styles.
 - `js/main.js` — spin physics and input, the render loop, saved state (localStorage key `fidget.v1`), readouts, picker sheet.
 - `js/draw.js` — shared drawing helpers: `bodyPath`, `body`, `bearings`, `lobes`, `mix`, `ramp`.
@@ -18,10 +18,10 @@ A phone-first fidget spinner toy. Josh's project, built with Claude. Hosted on G
 - `js/skins/` — one file per skin, listed in `js/skins/index.js`.
 - `js/scenes/` — one file per scene (background), listed in `js/scenes/index.js`.
 - `js/effects/` — one file per effect, listed in `js/effects/index.js`.
-- `js/feats.js` — feats that unlock skins (localStorage `fidget.feats`). A locked skin has a `locked` hint string; the picker greys it out. In `#debug`, `fidget.feats.unlockAll()` unlocks everything.
+- `js/progress.js` — the unlock path (localStorage `fidget.progress`): milestones on total spins unlock basic skins, scenes and effects; feats (each opening at a spin count) unlock advanced skins; each scene has elements that appear as you spin on it, which scenes check with `s.has(id)`. Every skin, scene and effect gets a `locked` getter (a hint string while locked). All the numbers live at the top of the file. In `#debug`: `fidget.progress.add(n, sceneId)`, `.unlockAll()`, `.reset()`.
 
 ## Adding a skin
-Make `js/skins/<id>.js` exporting an object, then add it to `js/skins/index.js`:
+Make `js/skins/<id>.js` exporting an object, add it to `js/skins/index.js`, and give it a milestone or feat in `js/progress.js`:
 - `id`, `name`
 - `draw(g, s)` — the context is already translated to the spinner's centre. `s` holds `R` (centre-to-lobe distance), `a` (angle), `om` (rad/s), `rpm`, `dt`, `t`, plus `ghost: true` for motion-blur copies (skip detail) and `preview: true` for the picker thumbnail (draw a representative still).
 - optional `update(s)` once per frame (for state like heat), `fx(g, s)` drawn after the body in the same frame (centre-translated, not rotated), `blur` (colour of the speed disc, can be a getter), `steady` (truthy turns off motion blur, as Zoetrope does when its strobe locks), `voice` (see `sound.js`).
@@ -29,7 +29,7 @@ Make `js/skins/<id>.js` exporting an object, then add it to `js/skins/index.js`:
 - a skin that keeps its own history (like Kintsugi's seams) uses its own localStorage key, `fidget.<id>`.
 
 ## Adding a scene
-Make `js/scenes/<id>.js` exporting `{ id, name, preview(g, w, h), draw(g, s) }` and add it to `js/scenes/index.js`. `draw` paints the full screen behind the spinner. `s` also has `W`, `H`, `cx`, `cy`, and `nudge(dOm)` to push the spinner. Optional `fx(g, s)` draws in screen coordinates on top of the spinner (the cat's paw, the astronauts).
+Make `js/scenes/<id>.js` exporting `{ id, name, preview(g, w, h), draw(g, s) }`, add it to `js/scenes/index.js`, and give it a milestone and its element steps in `js/progress.js`. Draw each unlockable element only when `s.has('<element id>')` (fall back to showing everything when `s.has` is missing, as in previews). `draw` paints the full screen behind the spinner. `s` also has `W`, `H`, `cx`, `cy`, and `nudge(dOm)` to push the spinner. Optional `fx(g, s)` draws in screen coordinates on top of the spinner (the cat's paw, the astronauts).
 
 ## Adding an effect
 Make `js/effects/<id>.js` and add it to `js/effects/index.js`. Effects are toggles and can be combined. Every hook is optional:
@@ -42,4 +42,4 @@ Make `js/effects/<id>.js` and add it to `js/effects/index.js`. Effects are toggl
 - `s.nudge(dOm)` pushes the main spinner; `s.pair` describes B when it's there
 
 ## Roadmap
-See `docs/ideas.md`. It's built in batches. All four batches are done. New ideas go in `docs/ideas.md` first.
+`docs/design/progression.md` is the current plan (unlock path, per-scene unlocks, then combos with riddle hints, the Duet instrument mode, more spinners, scene realism). `docs/ideas.md` has the earlier batches.

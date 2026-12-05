@@ -24,11 +24,12 @@
 
 <footer>
   <div id="fxbar" aria-live="polite"></div>
-  <p id="odo"></p>
+  <p id="next" hidden><span id="nextTxt"></span><span class="track"><i id="nextBar"></i></span></p>
   <nav>
     <button data-sheet="skin" aria-expanded="false" aria-controls="sheet">Skin</button>
     <button data-sheet="scene" aria-expanded="false" aria-controls="sheet">Scene</button>
     <button data-sheet="fx" aria-expanded="false" aria-controls="sheet">Effects</button>
+    <button data-sheet="progress" aria-expanded="false" aria-controls="sheet">Progress</button>
   </nav>
 </footer>
 
@@ -37,6 +38,7 @@
 <section id="sheet" hidden aria-labelledby="sheetTitle">
   <div class="hd"><h2 id="sheetTitle">Skins</h2><button id="close">Done</button></div>
   <div id="opts" class="row"></div>
+  <div id="plist" hidden></div>
 </section>
 
 <script type="module" src="js/main.js"></script>

@@ -10,9 +10,29 @@ function init(W, H) {
   stars = Array.from({ length: 140 }, () => ({ x: rnd(0, W), y: rnd(0, H), r: rnd(0.4, 1.5), tw: rnd(0, TAU) }));
   crew = Array.from({ length: 5 }, (_, i) => ({ mode: 'float', x: W / 2 + Math.cos(i * 1.3) * rnd(110, 170), y: H / 2 + Math.sin(i * 1.3) * rnd(110, 170), vx: rnd(-10, 10), vy: rnd(-10, 10), rot: rnd(0, TAU), vr: rnd(-0.6, 0.6), lobe: i % 3, off: (i - 2) * 0.45, p: 0 }));
 }
-function sky(g, W, H, t) {
+let sat = -1; // satellite progress across the screen, -1 when waiting
+function satellite(g, W, H, t, dt) {
+  if (sat < 0) { if (Math.random() < dt / 9) sat = 0; return; }
+  sat += dt / 14; if (sat > 1) { sat = -1; return; }
+  const x = -40 + sat * (W + 80), y = H * 0.18 + sat * H * 0.12;
+  g.save(); g.translate(x, y); g.rotate(0.3 + t * 0.2);
+  g.fillStyle = '#2d4f8a'; g.fillRect(-26, -5, 18, 10); g.fillRect(8, -5, 18, 10);
+  g.strokeStyle = 'rgba(160,190,240,.6)'; g.lineWidth = 1; for (const ox of [-26, 8]) for (let k = 1; k < 3; k++) { g.beginPath(); g.moveTo(ox + k * 6, -5); g.lineTo(ox + k * 6, 5); g.stroke(); }
+  g.fillStyle = '#d9d2bf'; g.fillRect(-8, -6, 16, 12);
+  g.fillStyle = Math.sin(t * 6) > 0.6 ? '#ff4040' : '#5a1a1a'; g.beginPath(); g.arc(0, -8, 2, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+function moon(g, W, H) {
+  const x = W * 0.8, y = H * 0.24, r = Math.min(W, H) * 0.08;
+  const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r); gr.addColorStop(0, '#f0eee6'); gr.addColorStop(1, '#a8a49a');
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(90,86,78,.35)'; for (const [dx, dy, cr] of [[-0.3, -0.1, 0.22], [0.25, 0.3, 0.15], [0.2, -0.35, 0.12], [-0.1, 0.45, 0.1]]) { g.beginPath(); g.arc(x + dx * r, y + dy * r, cr * r, 0, Math.PI * 2); g.fill(); }
+}
+function sky(g, W, H, t, has = () => true) {
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#02030a'); gr.addColorStop(1, '#0a1230'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
   for (const s of stars) { g.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * Math.sin(t * 1.5 + s.tw)})`; circ(g, s.x, s.y, s.r); }
+  if (has('moon')) moon(g, W, H);
+  if (!has('planet')) return;
   const pr = H * 0.6, px = W * 0.25, py = H * 1.32;
   const glow = g.createRadialGradient(px, py, pr * 0.95, px, py, pr * 1.12); glow.addColorStop(0, 'rgba(110,180,255,.45)'); glow.addColorStop(1, 'rgba(110,180,255,0)');
   g.fillStyle = glow; circ(g, px, py, pr * 1.12);
@@ -43,9 +63,14 @@ export default {
   id: 'space',
   name: 'Space station',
   preview(g, W, H) { init(W, H); sky(g, W, H, 0); astronaut(g, W * 0.68, H * 0.32, 0.5, 9, true); stars = null; crew = null; },
-  draw(g, s) { if (!stars) init(s.W, s.H); sky(g, s.W, s.H, s.t); },
+  draw(g, s) {
+    const has = s.has || (() => true);
+    if (!stars) init(s.W, s.H); sky(g, s.W, s.H, s.t, has);
+    if (has('satellite')) satellite(g, s.W, s.H, s.t, s.dt);
+  },
   fx(g, s) {
-    for (const c of crew) {
+    const has = s.has || (() => true), n = has('crew5') ? 5 : has('crew3') ? 3 : has('crew1') ? 1 : 0;
+    for (const c of crew.slice(0, n)) {
       if (c.mode === 'float' && s.rpm > PIN_RPM) { c.mode = 'land'; c.p = 0; c.fx = c.x; c.fy = c.y; c.fr = c.rot; }
       if (c.mode !== 'float' && s.rpm < RELEASE_RPM) {
         const t = pinSpot(c, s), r = Math.hypot(t.x - s.cx, t.y - s.cy), v = clamp(s.om * r, -260, 260);
