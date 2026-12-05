@@ -3,7 +3,7 @@ import SCENES from './scenes/index.js';
 import EFFECTS from './effects/index.js';
 import * as sound from './sound.js';
 import * as progress from './progress.js';
-import { TAU, clamp, PAIR_ANGLE } from './draw.js';
+import { TAU, clamp, PAIR_ANGLE, bodyPath } from './draw.js';
 
 const $ = s => document.querySelector(s);
 const cv = $('#c'), g = cv.getContext('2d');
@@ -14,6 +14,7 @@ const TIP = 0.035;           // metres from centre to a lobe tip on a real spinn
 const FRICTION = 0.22;       // spin-down, proportional part (per second)
 const FRICTION_FLOOR = 0.6;  // spin-down, constant part (rad/s per second)
 const TAP_MOVE = 10, TAP_MS = 300; // a touch that moves less than this, this quickly, is a tap
+const SHADOW_BLUR_AT = 60;   // rad/s where the cast shadow has fully blurred from the spinner's shape into a disc
 
 // A is the main spinner. B only appears when an effect asks for a pair (Duet, Gear train).
 const A = { a: 0, om: 0, x: 0, y: 0, R: 0 }, B = { a: 0, om: 0, x: 0, y: 0, R: 0 };
@@ -189,13 +190,29 @@ function spinDown(spn, dt, f) {
   spn.om = Math.sign(spn.om) * Math.max(0, Math.abs(spn.om) - dec); spn.a += spn.om * dt;
 }
 /** Draws one spinner with motion blur. Returns the state it was drawn with (angle after effects). */
-function drawSpinner(spn, s, sk, fx, main) {
+/**
+ * The spinner's shadow on the scene, if the scene casts one: `shadow(s)` returns { dx, dy, blur, color }
+ * with offsets and blur as fractions of R. The shape blurs into a disc as it speeds up.
+ */
+function castShadow(R, ang, sk, sh, spd) {
+  // Only the blurred shadow is wanted, not the shape: draw the shape far off to the side and offset its shadow back.
+  const k = clamp((spd - 14) / (SHADOW_BLUR_AT - 14), 0, 1), far = (W + H) * 2;
+  g.save(); g.translate(far, 0);
+  g.fillStyle = '#000'; g.shadowColor = sh.color || 'rgba(0,0,0,.35)'; g.shadowBlur = (sh.blur ?? 0.12) * R * DPR;
+  g.shadowOffsetX = (sh.dx * R - far) * DPR; g.shadowOffsetY = sh.dy * R * DPR;
+  if (k < 1) { g.globalAlpha = 1 - k; if ((sk.symmetry || 3) > 3) { g.beginPath(); g.arc(0, 0, R * 1.42, 0, TAU); } else bodyPath(g, R, ang); g.fill(); }
+  if (k > 0) { g.globalAlpha = k * 0.4; g.beginPath(); g.arc(0, 0, R * 1.44, 0, TAU); g.fill(); }
+  g.restore();
+}
+function drawSpinner(spn, s, sk, fx, main, sc) {
   let ang = spn.a; for (const e of fx) if (e.angle) ang = e.angle(s, ang, main ? 0 : 1);
   const ox = fx.reduce((v, e) => v + (e.offset?.x || 0), 0), oy = fx.reduce((v, e) => v + (e.offset?.y || 0), 0);
   const painter = main ? fx.find(e => e.paint) : null;
   const paint = painter ? (c, q) => painter.paint(c, q) : (c, q) => sk.draw(c, q);
   const ss = { ...s, a: ang };
   g.save(); g.translate(spn.x + ox, spn.y + oy);
+  const sh = sc?.shadow?.(ss);
+  if (sh) castShadow(spn.R, ang, sk, sh, Math.abs(spn.om));
   for (const e of fx) e.tilt?.(g, ss, main);
   const spd = Math.abs(spn.om), blurOK = !(sk.steady || painter?.steady || fx.some(e => e.steady));
   if (blurOK && spd > 14) { g.globalAlpha = Math.min(0.3, (spd - 14) / 90); g.fillStyle = (painter?.blur) || sk.blur || '#59606a'; g.beginPath(); g.arc(0, 0, spn.R * 1.44, 0, TAU); g.fill(); }
@@ -214,7 +231,7 @@ function frame(ts) {
   else if (p) spinDown(B, dt, f);
 
   const rpm = Math.abs(A.om) * K;
-  const s = { R: A.R, a: A.a, om: A.om, rpm, dt, t: T, W, H, cx: A.x, cy: A.y, nudge, sym: sk.symmetry || 3,
+  const s = { R: A.R, a: A.a, om: A.om, rpm, dt, t: T, W, H, cx: A.x, cy: A.y, dpr: Math.min(2, DPR), nudge, sym: sk.symmetry || 3,
     pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk, has: el => progress.has(sc.id, el) };
   sk.update?.(s);
   for (const e of fx) e.update?.(s);
@@ -223,8 +240,8 @@ function frame(ts) {
   g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0;
   sc.draw(g, s);
   for (const e of fx) e.under?.(g, s);
-  if (p) drawSpinner(B, { ...s, R: B.R, a: B.a, om: B.om, rpm: s.pair.rpm, cx: B.x, cy: B.y }, sk, fx, false);
-  s.shownA = drawSpinner(A, s, sk, fx, true).a;
+  if (p) drawSpinner(B, { ...s, R: B.R, a: B.a, om: B.om, rpm: s.pair.rpm, cx: B.x, cy: B.y }, sk, fx, false, sc);
+  s.shownA = drawSpinner(A, s, sk, fx, true, sc).a;
   sc.fx?.(g, s);
   for (const e of fx) { e.over?.(g, s); g.globalAlpha = 1; }
   lastS = s;

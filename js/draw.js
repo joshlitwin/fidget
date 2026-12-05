@@ -37,3 +37,32 @@ export function bearings(g, R, a, { dark = '#24282e', ring = '#9aa2ad', cap = '#
   for (const l of lobes(R, a)) { g.fillStyle = dark; circ(g, l.x, l.y, lr * 0.62); g.fillStyle = ring; circ(g, l.x, l.y, lr * 0.42); g.fillStyle = dark; circ(g, l.x, l.y, lr * 0.18); }
   g.fillStyle = dark; circ(g, 0, 0, R * 0.27); g.fillStyle = cap; circ(g, 0, 0, R * 0.2); g.fillStyle = shine; circ(g, -R * 0.06, -R * 0.06, R * 0.07);
 }
+
+/** A repeatable random sequence, so textures come out the same every time they're rebuilt. */
+export function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** Pixel ratio of the canvas a context draws into (scenes are drawn at device resolution). */
+export const dprOf = g => Math.min(2, g.getTransform().a || 1);
+
+/**
+ * A cached offscreen layer for the parts of a scene that don't move (wood grain, pebbles, the planet's
+ * continents). `paint(x, w, h)` draws it once in CSS pixels; it's rebuilt only when key, size or ratio change.
+ */
+const layers = new Map();
+export function layer(key, w, h, dpr, paint) {
+  let L = layers.get(key);
+  if (!L || L.w !== w || L.h !== h || L.dpr !== dpr) {
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w * dpr)); c.height = Math.max(1, Math.ceil(h * dpr));
+    const x = c.getContext('2d'); x.scale(dpr, dpr); paint(x, w, h);
+    L = { c, w, h, dpr }; layers.set(key, L);
+  }
+  return L.c;
+}
+/** Soft round glow: a radial gradient from colour `rgb` ('r,g,b') at alpha a to clear. */
+export function glow(g, x, y, r, rgb, a) {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+}
