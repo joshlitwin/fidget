@@ -14,10 +14,11 @@
 <canvas id="c" aria-label="Fidget spinner. Swipe around it to spin."></canvas>
 
 <header class="bar">
-  <b>Spinner</b>
+  <b id="title">Spinner</b>
+  <span class="right"><button id="mode" hidden aria-pressed="false">Duet ♪</button>
   <button id="snd" aria-pressed="true" aria-label="Sound">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg>
-  </button>
+  </button></span>
 </header>
 
 <div id="rpm">0<small><span>rpm</span> · <span id="best">Best 0 rpm</span></small></div>

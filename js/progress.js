@@ -19,7 +19,7 @@ export const MILESTONES = [
   { kind: 'skin', id: 'compass', at: 12000 },
   { kind: 'effect', id: 'gear', at: 14000 },
   { kind: 'scene', id: 'space', at: 20000 },
-  { kind: 'effect', id: 'duet', at: 28000 },
+  { kind: 'mode', id: 'duet', at: 28000 },
 ];
 
 const REDLINE = 1700, BACKSPIN = 800, STEADY = [1000, 120, 10], SPINDOWN = 12, TRIPLE = [3, 60], SWITCHBACK = [1000, 10];
@@ -64,8 +64,8 @@ function lockText(kind, id) {
   return '';
 }
 /** Puts a `locked` getter on every skin, scene and effect: a hint while locked, '' once unlocked. */
-export function attach(skins, scenes, effects) {
-  lists = { skin: skins, scene: scenes, effect: effects };
+export function attach(skins, scenes, effects, modes = []) {
+  lists = { skin: skins, scene: scenes, effect: effects, mode: modes };
   for (const [kind, list] of Object.entries(lists)) for (const it of list) Object.defineProperty(it, 'locked', { configurable: true, get: () => lockText(kind, it.id) });
 }
 const nameOf = (kind, id) => (lists[kind] || []).find(x => x.id === id)?.name || id;
@@ -85,7 +85,7 @@ export function next(sceneId) {
 export function all(sceneNames) {
   const rows = [];
   rows.push({ head: `Unlocked by spinning · ${n(st.spins)} spins` });
-  for (const m of MILESTONES) rows.push({ name: nameOf(m.kind, m.id), kind: m.kind, done: st.spins >= m.at, note: st.spins >= m.at ? '' : `${n(m.at)} spins` });
+  for (const m of MILESTONES) rows.push({ name: nameOf(m.kind, m.id) + (m.kind === 'mode' ? ' (instrument mode)' : ''), kind: m.kind, done: st.spins >= m.at, note: st.spins >= m.at ? '' : `${n(m.at)} spins` });
   rows.push({ head: 'Feats' });
   for (const f of FEATS) rows.push({ name: `${f.name} → ${nameOf('skin', f.skin)}`, kind: 'skin', done: !!st.done[f.id], note: st.done[f.id] ? '' : st.spins < f.from ? `opens at ${n(f.from)} spins` : f.hint() });
   rows.push({ head: `Combos · ${COMBOS.filter(c => st.combos[c.id]).length} of ${COMBOS.length} found` });
@@ -124,7 +124,7 @@ function complete(id) {
 export function update({ rpm, om, K, dt, touching, scene }) {
   const rev = Math.abs(om) * K / 60 * dt, before = st.spins, beforeHere = sceneSpins(scene);
   st.spins += rev; st.scene[scene] = beforeHere + rev;
-  for (const m of MILESTONES) if (before < m.at && st.spins >= m.at) toast(`Unlocked: ${nameOf(m.kind, m.id)} (${m.kind === 'effect' ? 'Effects' : m.kind === 'scene' ? 'Scene' : 'Skin'})`);
+  for (const m of MILESTONES) if (before < m.at && st.spins >= m.at) toast(m.kind === 'mode' ? `Unlocked: ${nameOf(m.kind, m.id)} mode (button at the top)` : `Unlocked: ${nameOf(m.kind, m.id)} (${m.kind === 'effect' ? 'Effects' : m.kind === 'scene' ? 'Scene' : 'Skin'})`);
   for (const s of SCENE_STEPS[scene] || []) if (beforeHere < s.at && st.scene[scene] >= s.at) toast(`New here: ${s.name}`);
 
   const open = id => st.spins >= FEATS.find(f => f.id === id).from;

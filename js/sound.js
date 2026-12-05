@@ -57,3 +57,12 @@ export function ping(f, dur = 0.2, type = 'sine', vol = 0.08, slide = 0) {
   n.gain.setValueAtTime(vol, t); n.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(n).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
 }
+
+/** The shared audio context, once a tap has unlocked it (null before). */
+export const audio = () => ac;
+let noiseBuf = null;
+/** A second of white noise, made once, for drum hits. */
+export function noise() {
+  if (!noiseBuf && ac) { noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  return noiseBuf;
+}

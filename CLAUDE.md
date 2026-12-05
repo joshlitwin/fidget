@@ -10,7 +10,7 @@ A phone-first fidget spinner toy. Josh's project, built with Claude. Hosted on G
 - Test by serving locally (`python3 -m http.server`) and driving it in headless Chrome. Modules don't load from `file://`. Open with `#debug` to get `window.fidget = { sp, A, B, st, K, EFFECTS }`, so you can set `fidget.A.om` (rad/s; rpm = om × K) and `fidget.st.skin` directly.
 
 ## Layout
-- `index.html` — page shell: canvas, top bar (sound toggle), rpm readout, unlock banner, effect buttons bar, next-unlock bar, Skin / Scene / Effects / Progress buttons, picker sheet (a row of options, or the Progress list).
+- `index.html` — page shell: canvas, top bar (Duet mode button, sound toggle), rpm readout, unlock banner, effect buttons bar, next-unlock bar, Skin / Scene / Effects / Progress buttons, picker sheet (a row of options, or the Progress list).
 - `css/app.css` — all styles.
 - `js/main.js` — spin physics and input, the render loop, saved state (localStorage key `fidget.v1`), readouts, picker sheet.
 - `js/draw.js` — shared drawing helpers: `bodyPath`, `body`, `bearings`, `lobes`, `mix`, `ramp`.
@@ -19,6 +19,7 @@ A phone-first fidget spinner toy. Josh's project, built with Claude. Hosted on G
 - `js/scenes/` — one file per scene (background), listed in `js/scenes/index.js`.
 - `js/effects/` — one file per effect, listed in `js/effects/index.js`.
 - `js/combos.js` — the skin-on-scene combos and their riddles.
+- `js/instrument.js` — Duet, the spinner instrument mode: speed to snapped notes, pad and bell voices, drone and beat, loop recording. `main.js` switches modes with `setMode('duet' | 'spin')` (`st.mode`); in Duet the instrument stands in for the effects list and turns the whirr off (`quiet`). Its settings save as `st.duet`. `fidget.INSTRUMENT.level()` in `#debug` reads its output level.
 - `js/progress.js` — the unlock path (localStorage `fidget.progress`): milestones on total spins unlock basic skins, scenes and effects; feats (each opening at a spin count) unlock advanced skins; each scene has elements that appear as you spin on it, which scenes check with `s.has(id)`. Every skin, scene and effect gets a `locked` getter (a hint string while locked). All the numbers live at the top of the file. In `#debug`: `fidget.progress.add(n, sceneId)`, `.unlockAll()`, `.reset()`.
 
 ## Adding a skin
@@ -42,9 +43,9 @@ Make `js/effects/<id>.js` and add it to `js/effects/index.js`. Effects are toggl
 - `update(s)` each frame; `under(g, s)` draws after the scene, before the spinners; `over(g, s)` draws on top in screen coordinates (`s.shownA` is the angle the main spinner was drawn at)
 - `angle(s, a, i)` returns the angle to draw spinner `i` at; `steady` turns off motion blur; `offset` ({x, y}, can be a getter) shakes the spinner; `friction` (number, can be a getter) multiplies spin-down; `tilt(g, s, main)` can transform the canvas before a spinner is drawn
 - `paint(g, s)` replaces the skin's drawing of the main spinner, with optional `blur`
-- `tap(point, s)` gets taps on the canvas (return true to stop other effects seeing it); `controls(s)` returns buttons `[{ label, run }]` shown above the odometer
-- `pair: 'duet' | 'gear'` puts a second spinner `B` on screen; only one pair effect at a time. `enable(s)` / `disable()` run when toggled (inside the tap, so permission prompts work)
+- `tap(point, s)` gets taps on the canvas (return true to stop other effects seeing it); `controls(s)` returns buttons `[{ label, run, kind }]` shown above the next-unlock bar (`kind`: `chip` for a quiet setting, `rec` for red)
+- `pair: 'duet' | 'gear'` puts a second spinner `B` on screen; only one pair effect at a time; optional `layout(A, B, W, H, U)` places both. `enable(s)` / `disable()` run when toggled (inside the tap, so permission prompts work)
 - `s.nudge(dOm)` pushes the main spinner; `s.pair` describes B when it's there
 
 ## Roadmap
-`docs/design/progression.md` is the current plan (unlock path, per-scene unlocks, then combos with riddle hints, the Duet instrument mode, more spinners, scene realism). `docs/ideas.md` has the earlier batches.
+`docs/design/progression.md` is the current plan and what's built (unlock path, per-scene unlocks, scene realism, new spinners and combos, the Duet instrument). `docs/ideas.md` has the earlier batches.

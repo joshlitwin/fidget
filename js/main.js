@@ -4,6 +4,7 @@ import EFFECTS from './effects/index.js';
 import * as sound from './sound.js';
 import * as progress from './progress.js';
 import { comboFor } from './combos.js';
+import INSTRUMENT from './instrument.js';
 import { TAU, clamp, PAIR_ANGLE, bodyPath } from './draw.js';
 
 const $ = s => document.querySelector(s);
@@ -22,16 +23,18 @@ const A = { a: 0, om: 0, x: 0, y: 0, R: 0 }, B = { a: 0, om: 0, x: 0, y: 0, R: 0
 
 /* ---------- saved state ---------- */
 const KEY = 'fidget.v1';
-const st = Object.assign({ skin: 'classic', scene: 'mat', fx: [], sound: true, best: 0, odo: { total: 0, today: 0, day: '' } }, load());
+const st = Object.assign({ skin: 'classic', scene: 'mat', fx: [], sound: true, best: 0, odo: { total: 0, today: 0, day: '' }, mode: 'spin', duet: {} }, load());
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode */ } }
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 if (st.odo.day !== dayKey()) { st.odo.day = dayKey(); st.odo.today = 0; }
 st.fx = st.fx.filter(id => EFFECTS.some(e => e.id === id));
-progress.attach(SKINS, SCENES, EFFECTS);
+progress.attach(SKINS, SCENES, EFFECTS, [INSTRUMENT]);
+st.duet = Object.assign(INSTRUMENT.cfg, st.duet); // the instrument's key, scale, backing and tempo, saved with the rest
+const duet = () => st.mode === 'duet' && !INSTRUMENT.locked;
 const skin = () => SKINS.find(s => s.id === st.skin && !s.locked) || SKINS[0];
 const scene = () => SCENES.find(s => s.id === st.scene && !s.locked) || SCENES[0];
-const active = () => EFFECTS.filter(e => st.fx.includes(e.id) && !e.locked);
+const active = () => (duet() ? [INSTRUMENT] : EFFECTS.filter(e => st.fx.includes(e.id) && !e.locked)); // Duet mode replaces the effects
 const pairFx = () => active().find(e => e.pair);
 
 /* ---------- layout ---------- */
@@ -43,7 +46,8 @@ function fit() {
 function layout() {
   const p = pairFx();
   A.R = U * 0.24; A.x = W / 2; A.y = H * (p ? 0.4 : 0.5);
-  if (p) {
+  if (p?.layout) p.layout(A, B, W, H, U);
+  else if (p) {
     B.R = A.R * 0.6;
     const d = (A.R + B.R) * 1.5 + (p.pair === 'gear' ? 0 : A.R * 0.15);
     B.x = A.x + d * Math.cos(PAIR_ANGLE); B.y = A.y + d * Math.sin(PAIR_ANGLE);
@@ -107,6 +111,7 @@ function readouts(rpm, dt) {
     el.hidden = !nx;
     if (nx) { $('#nextTxt').textContent = `Next: ${nx.label} · ${Math.ceil(nx.left).toLocaleString()} spins to go`; $('#nextBar').style.width = `${Math.min(100, nx.frac * 100).toFixed(1)}%`; }
     if (sheet.dataset.kind === 'progress' && !sheet.hidden) fillProgress();
+    modeBtn.hidden = !!INSTRUMENT.locked;
     controls();
   }
 }
@@ -117,7 +122,7 @@ function controls() {
   const bar = $('#fxbar'); bar.innerHTML = '';
   for (const c of list) {
     if (c.note) { const n = document.createElement('span'); n.className = 'note'; n.textContent = c.label; bar.append(n); continue; }
-    const b = document.createElement('button'); b.textContent = c.label; b.addEventListener('click', () => { sound.unlock(); c.run(); ctlSig = null; controls(); }); bar.append(b);
+    const b = document.createElement('button'); b.textContent = c.label; if (c.kind) b.className = c.kind; b.addEventListener('click', () => { sound.unlock(); c.run(); ctlSig = null; controls(); }); bar.append(b);
   }
 }
 
@@ -180,6 +185,19 @@ document.querySelectorAll('[data-sheet]').forEach(t => t.addEventListener('click
   if (!sheet.hidden && sheet.dataset.kind === t.dataset.sheet) closeSheet(); else openSheet(t.dataset.sheet);
 }));
 $('#close').addEventListener('click', closeSheet);
+/* ---------- Duet mode (the spinner instrument) ---------- */
+const modeBtn = $('#mode');
+function setMode(m) {
+  if (m === 'duet' && INSTRUMENT.locked) m = 'spin';
+  const was = st.mode; st.mode = m;
+  document.body.classList.toggle('duet', m === 'duet');
+  $('#title').textContent = m === 'duet' ? 'Duet' : 'Spinner';
+  modeBtn.textContent = m === 'duet' ? 'Done' : 'Duet ♪'; modeBtn.setAttribute('aria-pressed', String(m === 'duet'));
+  if (m === 'duet') { if (was !== 'duet') { B.a = 0; B.om = 0; } INSTRUMENT.enable(); } else INSTRUMENT.disable();
+  if (m === 'duet' && sheet.dataset.kind === 'fx') closeSheet();
+  layout(); ctlSig = null; controls(); save();
+}
+modeBtn.addEventListener('click', () => { sound.unlock(); setMode(st.mode === 'duet' ? 'spin' : 'duet'); });
 const sndBtn = $('#snd');
 const paintSnd = () => sndBtn.setAttribute('aria-pressed', String(st.sound));
 sndBtn.addEventListener('click', () => { sound.unlock(); st.sound = !st.sound; paintSnd(); save(); });
@@ -233,7 +251,7 @@ function frame(ts) {
 
   const rpm = Math.abs(A.om) * K;
   const s = { R: A.R, a: A.a, om: A.om, rpm, dt, t: T, W, H, cx: A.x, cy: A.y, dpr: Math.min(2, DPR), nudge, sym: sk.symmetry || 3,
-    pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk, has: el => progress.has(sc.id, el),
+    pair: p ? { ...B, rpm: Math.abs(B.om) * K, mode: p.pair } : null, skin: sk, soundOn: st.sound, has: el => progress.has(sc.id, el),
     combo: comboFor(sk.id, sc.id), found: progress.found };
   sk.update?.(s);
   for (const e of fx) e.update?.(s);
@@ -250,11 +268,14 @@ function frame(ts) {
 
   const d = Math.abs(A.om) * dt * TIP; st.odo.total += d; st.odo.today += d;
   readouts(rpm, dt);
-  sound.update(rpm, A.om, sk.voice, st.sound, 0);
-  sound.update(p ? s.pair.rpm : 0, B.om, sk.voice, st.sound, 1);
+  const whirr = st.sound && !p?.quiet; // the instrument makes its own sound
+  sound.update(rpm, A.om, sk.voice, whirr, 0);
+  sound.update(p ? s.pair.rpm : 0, B.om, sk.voice, whirr, 1);
   saveT += dt; if (saveT > 2) { saveT = 0; save(); }
-  requestAnimationFrame(frame);
+  setMode(st.mode);
+requestAnimationFrame(frame);
 }
 addEventListener('pagehide', save);
-if (location.hash === '#debug') window.fidget = { sp: A, A, B, st, K, EFFECTS, progress }; // for testing: set fidget.sp.om from the console
+if (location.hash === '#debug') window.fidget = { sp: A, A, B, st, K, EFFECTS, progress, setMode, INSTRUMENT }; // for testing: set fidget.sp.om from the console
+setMode(st.mode);
 requestAnimationFrame(frame);
